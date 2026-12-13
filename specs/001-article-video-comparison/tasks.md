@@ -77,37 +77,37 @@ for a yes before running it.
 
 ### Tests (write first)
 
-- [ ] T018 [P] Write `tests/unit/test_run_config.py`: round-trip of `RunConfig` with every field of FR-023 (per-step prompts, script and audio settings, models, temperature, max tokens, effort, research flag, voice provider, voice id, pace, stability, other provider settings, comparison mode `single|scene_writer|end_to_end`, shared-step model, limits, repetitions) and its JSON schema export
-- [ ] T019 [P] Write `tests/unit/test_usage.py` for data-model.md "Token normalisation": disjoint input, cache read, cache write; output includes reasoning; total is unknown when any part is unknown; sums carry an `incomplete` flag and never treat null as zero (FR-033, FR-034)
-- [ ] T020 [P] Write `tests/unit/test_cost.py`: price chosen by call date and by peak window with `excluded_dates`, explicit 0 is free, missing price raises, non-USD converts with the recorded rate and is unknown without one
-- [ ] T021 [P] Write `tests/unit/test_logging_redaction.py`: an error log carries operation and correlation id; API keys and tokens are redacted, including in nested fields and exception text (FR-043)
-- [ ] T022 [P] Write `tests/integration/test_artifacts.py`: same bytes give one SHA-256 entry, content is immutable, a corrupted file is detected on read
-- [ ] T023 [P] Write `tests/integration/test_schema.py`: migrations apply to an empty database; `call.call_key` unique; one approval per pause; one active job per branch; branch uniqueness per experiment, kind, model and repetition
-- [ ] T024 [P] Write `tests/integration/test_paid_call.py`: the intent row is committed before the provider is invoked; a finished `call_key` returns the stored response without invoking; an `intended` row found on start becomes `unknown` and is not re-sent; failed calls keep their usage (FR-039, FR-040)
-- [ ] T025 [P] Write `tests/contract/test_llm_contract.py`, parametrised over adapters, for `capabilities`, `quote`, `generate`, stop reasons, usage lines, `continuation` round-trip and `ProviderError.billing` per contracts/providers.md
-- [ ] T026 [P] Write `tests/contract/test_voice_contract.py`, parametrised over adapters, for `TTSProvider` and `Transcriber`: quote, wav bytes, characters billed, word timing shape `{text,start,end}`
-- [ ] T027 [P] Write `tests/integration/test_api_security.py`: unknown `Host`, foreign `Origin`, missing `X-AgentFlorence-Client` and non-JSON bodies are refused on changing requests; no CORS headers (contracts/api.md)
+- [X] T018 [P] Write `tests/unit/test_run_config.py`: round-trip of `RunConfig` with every field of FR-023 (per-step prompts, script and audio settings, models, temperature, max tokens, effort, research flag, voice provider, voice id, pace, stability, other provider settings, comparison mode `single|scene_writer|end_to_end`, shared-step model, limits, repetitions) and its JSON schema export
+- [X] T019 [P] Write `tests/unit/test_usage.py` for data-model.md "Token normalisation": disjoint input, cache read, cache write; output includes reasoning; total is unknown when any part is unknown; sums carry an `incomplete` flag and never treat null as zero (FR-033, FR-034)
+- [X] T020 [P] Write `tests/unit/test_cost.py`: price chosen by call date and by peak window with `excluded_dates`, explicit 0 is free, missing price raises, non-USD converts with the recorded rate and is unknown without one
+- [X] T021 [P] Write `tests/unit/test_logging_redaction.py`: an error log carries operation and correlation id; API keys and tokens are redacted, including in nested fields and exception text (FR-043)
+- [X] T022 [P] Write `tests/integration/test_artifacts.py`: same bytes give one SHA-256 entry, content is immutable, a corrupted file is detected on read
+- [X] T023 [P] Write `tests/integration/test_schema.py`: migrations apply to an empty database; `call.call_key` unique; one approval per pause; one active job per branch; branch uniqueness per experiment, kind, model and repetition
+- [X] T024 [P] Write `tests/integration/test_paid_call.py`: the intent row is committed before the provider is invoked; a finished `call_key` returns the stored response without invoking; an `intended` row found on start becomes `unknown` and is not re-sent; failed calls keep their usage (FR-039, FR-040)
+- [X] T025 [P] Write `tests/contract/test_llm_contract.py`, parametrised over adapters, for `capabilities`, `quote`, `generate`, stop reasons, usage lines, `continuation` round-trip and `ProviderError.billing` per contracts/providers.md
+- [X] T026 [P] Write `tests/contract/test_voice_contract.py`, parametrised over adapters, for `TTSProvider` and `Transcriber`: quote, wav bytes, characters billed, word timing shape `{text,start,end}`
+- [X] T027 [P] Write `tests/integration/test_api_security.py`: unknown `Host`, foreign `Origin`, missing `X-AgentFlorence-Client` and non-JSON bodies are refused on changing requests; no CORS headers (contracts/api.md)
 
 ### Implementation
 
-- [ ] T028 [P] Implement `RunConfig`, `Limits` and enums in `src/agentflorence/core/run_config.py`
-- [ ] T029 [P] Implement usage normalisation and aggregation in `src/agentflorence/core/usage.py` and money as `Decimal` in `src/agentflorence/core/money.py`
-- [ ] T030 [P] Implement error types in `src/agentflorence/core/errors.py` and protocols for artifact store and renderer in `src/agentflorence/core/ports.py`
-- [ ] T031 [P] Implement structured, redacting logging with correlation ids in `src/agentflorence/observability/logging.py`
-- [ ] T032 Implement SQLAlchemy models for every table in data-model.md in `src/agentflorence/storage/models.py` and the first Alembic migration in `src/agentflorence/storage/migrations/`
-- [ ] T033 Implement the content-addressed store on `ARTIFACT_DIR` in `src/agentflorence/storage/artifacts.py`
-- [ ] T034 Implement the price loader, price-list version and cost calculation in `src/agentflorence/observability/cost.py`; create `config/prices.yaml` with fake-model entries (FR-035)
-- [ ] T035 Implement the call journal in `src/agentflorence/storage/ledger.py` and `src/agentflorence/observability/paid_call.py`: build `call_key`, commit intent, send once, store response artifact, record outcome and usage lines together, replay finished keys (FR-039)
-- [ ] T036 Implement attempt and step spans with status, start, end and latency in `src/agentflorence/observability/spans.py` (FR-032)
-- [ ] T037 [P] Define `LLMProvider`, request, result and `ProviderError` in `src/agentflorence/providers/base.py` and the registry loader for `config/models.yaml` (FR-019) in `src/agentflorence/providers/registry.py`, with SDKs imported only inside adapter modules
-- [ ] T038 Implement a deterministic, scriptable, priced fake LLM in `src/agentflorence/providers/fake.py` and fake model entries in `config/models.yaml`
-- [ ] T039 [P] Define `TTSProvider`, `Transcriber`, `SpeechResult` in `src/agentflorence/audio/base.py` and deterministic fakes producing a fixed 25-second wav with word timings in `src/agentflorence/audio/fake.py`
-- [ ] T040 Implement a single-worker job queue using `FOR UPDATE SKIP LOCKED` in `src/agentflorence/storage/queue.py` and the worker loop in `src/agentflorence/workflow/worker.py`
-- [ ] T041 Implement graph state and the Postgres checkpointer setup (`.setup()`, `autocommit=True`, `row_factory=dict_row`) in `src/agentflorence/workflow/state.py` and `src/agentflorence/workflow/graph.py`, with separate upstream and production parts
-- [ ] T042 [P] Implement the FastAPI app, health route and static UI serving in `src/agentflorence/api/app.py`, and the Host, Origin and header checks in `src/agentflorence/api/security.py`
-- [ ] T043 [P] Implement the typed HTTP client base (sends the required header, raises typed errors with correlation id) in `src/agentflorence/api/client.py`
-- [ ] T044 [P] Implement the UI shell and API client in `ui/src/main.tsx`, `ui/src/App.tsx`, `ui/src/api/client.ts`
-- [ ] T045 Run `make test lint`, review, commit (`feat: add core, storage, accounting and fakes`)
+- [X] T028 [P] Implement `RunConfig`, `Limits` and enums in `src/agentflorence/core/run_config.py`
+- [X] T029 [P] Implement usage normalisation and aggregation in `src/agentflorence/core/usage.py` and money as `Decimal` in `src/agentflorence/core/money.py`
+- [X] T030 [P] Implement error types in `src/agentflorence/core/errors.py` and protocols for artifact store and renderer in `src/agentflorence/core/ports.py`
+- [X] T031 [P] Implement structured, redacting logging with correlation ids in `src/agentflorence/observability/logging.py`
+- [X] T032 Implement SQLAlchemy models for every table in data-model.md in `src/agentflorence/storage/models.py` and the first Alembic migration in `src/agentflorence/storage/migrations/`
+- [X] T033 Implement the content-addressed store on `ARTIFACT_DIR` in `src/agentflorence/storage/artifacts.py`
+- [X] T034 Implement the price loader, price-list version and cost calculation in `src/agentflorence/observability/cost.py`; create `config/prices.yaml` with fake-model entries (FR-035)
+- [X] T035 Implement the call journal in `src/agentflorence/storage/ledger.py` and `src/agentflorence/observability/paid_call.py`: build `call_key`, commit intent, send once, store response artifact, record outcome and usage lines together, replay finished keys (FR-039)
+- [X] T036 Implement attempt and step spans with status, start, end and latency in `src/agentflorence/observability/spans.py` (FR-032)
+- [X] T037 [P] Define `LLMProvider`, request, result and `ProviderError` in `src/agentflorence/providers/base.py` and the registry loader for `config/models.yaml` (FR-019) in `src/agentflorence/providers/registry.py`, with SDKs imported only inside adapter modules
+- [X] T038 Implement a deterministic, scriptable, priced fake LLM in `src/agentflorence/providers/fake.py` and fake model entries in `config/models.yaml`
+- [X] T039 [P] Define `TTSProvider`, `Transcriber`, `SpeechResult` in `src/agentflorence/audio/base.py` and deterministic fakes producing a fixed 25-second wav with word timings in `src/agentflorence/audio/fake.py`
+- [X] T040 Implement a single-worker job queue using `FOR UPDATE SKIP LOCKED` in `src/agentflorence/storage/queue.py` and the worker loop in `src/agentflorence/workflow/worker.py`
+- [X] T041 Implement graph state and the Postgres checkpointer setup (`.setup()`, `autocommit=True`, `row_factory=dict_row`) in `src/agentflorence/workflow/state.py` and `src/agentflorence/workflow/graph.py`, with separate upstream and production parts
+- [X] T042 [P] Implement the FastAPI app, health route and static UI serving in `src/agentflorence/api/app.py`, and the Host, Origin and header checks in `src/agentflorence/api/security.py`
+- [X] T043 [P] Implement the typed HTTP client base (sends the required header, raises typed errors with correlation id) in `src/agentflorence/api/client.py`
+- [X] T044 [P] Implement the UI shell and API client in `ui/src/main.tsx`, `ui/src/App.tsx`, `ui/src/api/client.ts`
+- [X] T045 Run `make test lint`, review, commit (`feat: add core, storage, accounting and fakes`)
 
 **Checkpoint**: accounting and fakes work; stories can start.
 

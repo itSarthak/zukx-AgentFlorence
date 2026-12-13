@@ -48,6 +48,10 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 # Fixtures that look like unused arguments are how pytest injects dependencies.
 ignore = ["RUF012"]
 
+[tool.ruff.lint.per-file-ignores]
+# Alembic generates these; wrapping them by hand would only invite mistakes.
+"src/agentflorence/storage/migrations/versions/*" = ["E501"]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
 

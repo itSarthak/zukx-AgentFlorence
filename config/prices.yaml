@@ -1,0 +1,23 @@
+# Versioned. The file's content hash is recorded with every run (FR-035).
+# An explicit 0 is a known free price; a missing entry blocks dispatch.
+version: 2026-12-13.1
+prices:
+  # Stand-in prices so limits and accounting can be exercised without spending.
+  - ref: fake/llm
+    currency: USD
+    effective_from: 2026-01-01
+    effective_to: null
+    per_million: {input: 1.00, cache_read: 0.10, cache_write: 1.25, output: 5.00}
+    window: null
+  - ref: fake/tts
+    currency: USD
+    effective_from: 2026-01-01
+    per_1k_characters: 0.01
+  - ref: fake/stt
+    currency: USD
+    effective_from: 2026-01-01
+    per_audio_minute: 0.01
+  - ref: fake/search
+    currency: USD
+    effective_from: 2026-01-01
+    per_request: 0.001

@@ -1,0 +1,165 @@
+"""The only way a model, voice, search or render call is made: journal, send once, record."""
+
+import hashlib
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from agentflorence.core.errors import ProviderError, UnknownOutcomeError
+from agentflorence.core.money import Money
+from agentflorence.core.ports import ArtifactStore
+from agentflorence.core.usage import UsageLine
+from agentflorence.observability.cost import PriceList
+from agentflorence.observability.logging import get_logger, redact
+from agentflorence.storage.ledger import Ledger, UsageRecord
+
+log = get_logger("paid_call")
+
+
+@dataclass(frozen=True)
+class CallContext:
+    """Everything that makes a call unique, fixed before the request is sent."""
+
+    branch_id: str
+    attempt_id: str
+    step: str
+    input_version: str
+    logical_attempt: int = 1
+    turn: int = 0
+    operation: int = 0
+    correlation_id: str = ""
+
+    def key(self) -> str:
+        parts = (
+            self.branch_id,
+            self.step,
+            self.input_version,
+            self.logical_attempt,
+            self.turn,
+            self.operation,
+        )
+        return ":".join(str(p) for p in parts)
+
+
+@dataclass(frozen=True)
+class PaidCall:
+    context: CallContext
+    kind: str
+    provider: str
+    model: str
+    request: bytes
+    quote: Money
+
+
+@dataclass
+class Outcome:
+    response: bytes
+    # (what was used, price reference). A reference of None means the work is local and free.
+    usage: list[tuple[UsageLine, str | None]] = field(default_factory=list)
+    served_model: str | None = None
+    provider_request_id: str | None = None
+    latency_ms: int | None = None
+    media_type: str = "application/json"
+
+
+class PaidCaller:
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        artifacts: ArtifactStore,
+        prices: PriceList,
+        fx: dict[str, Decimal],
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.ledger = Ledger(sessions)
+        self.artifacts = artifacts
+        self.prices = prices
+        self.fx = fx
+        self.clock = clock
+
+    def call(self, spec: PaidCall, invoke: Callable[[], Outcome]) -> bytes:
+        quote = spec.quote
+        rate = Decimal(1) if quote.currency == "USD" else self.fx.get(quote.currency)
+        begun = self.ledger.begin(
+            branch_id=spec.context.branch_id,
+            attempt_id=spec.context.attempt_id,
+            base_key=spec.context.key(),
+            kind=spec.kind,
+            provider=spec.provider,
+            model=spec.model,
+            request_hash=hashlib.sha256(spec.request).hexdigest(),
+            quote_usd=quote.amount / rate if rate else Decimal(0),
+        )
+        if begun.replay_hash is not None:
+            return self.artifacts.get(begun.replay_hash)
+
+        sent_at = self.clock()
+        started = time.monotonic()
+        try:
+            outcome = invoke()
+        except ProviderError as error:
+            self._failed(begun.call_id, error, sent_at, started)
+            if error.outcome_unknown:
+                raise UnknownOutcomeError(error.message, call_id=begun.call_id) from error
+            raise
+        except Exception as error:
+            # The request may have reached the provider, so it is not safe to send it again.
+            self.ledger.mark_unknown(begun.call_id)
+            log.error(
+                "call ended without an outcome",
+                operation=f"{spec.context.step}.{spec.kind}",
+                correlation_id=spec.context.correlation_id,
+                error=error,
+            )
+            raise UnknownOutcomeError(
+                f"the call ended without an outcome ({type(error).__name__})",
+                call_id=begun.call_id,
+            ) from error
+
+        response_hash = self.artifacts.put(outcome.response, outcome.media_type)
+        self.ledger.finish(
+            begun.call_id,
+            status="succeeded",
+            usage=[self._record(line, ref, sent_at) for line, ref in outcome.usage],
+            response_hash=response_hash,
+            served_model=outcome.served_model,
+            provider_request_id=outcome.provider_request_id,
+            latency_ms=outcome.latency_ms or int((time.monotonic() - started) * 1000),
+        )
+        return outcome.response
+
+    def _failed(
+        self, call_id: str, error: ProviderError, sent_at: datetime, started: float
+    ) -> None:
+        if error.outcome_unknown:
+            self.ledger.mark_unknown(call_id)
+            return
+        self.ledger.finish(
+            call_id,
+            status="failed",
+            usage=[self._record(line, ref, sent_at) for line, ref in error.usage],
+            latency_ms=int((time.monotonic() - started) * 1000),
+            error={
+                "message": redact(error.message),
+                "billing": error.billing,
+                "retryable": error.retryable,
+            },
+            billed=error.billing != "not_billed",
+        )
+
+    def _record(self, line: UsageLine, ref: str | None, at: datetime) -> UsageRecord:
+        if ref is None:
+            return UsageRecord(line, Decimal(0), "USD", Decimal(0), None, None)
+        cost = self.prices.cost(ref, line, at, self.fx)
+        return UsageRecord(
+            line,
+            cost.cost_native,
+            cost.currency,
+            cost.cost_usd,
+            cost.fx_rate,
+            cost.price_version,
+        )
