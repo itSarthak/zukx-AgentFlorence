@@ -1,0 +1,131 @@
+"""Sarvam Bulbul synthesis and Saaras word transcription."""
+
+import base64
+import io
+import wave
+from decimal import Decimal
+
+import httpx
+from sarvamai import AsyncSarvamAI
+from sarvamai.core.api_error import ApiError
+
+from agentflorence.audio._provider import http_client, provider_failure, quote_usage
+from agentflorence.audio.base import SpeechAudio, SpeechRequest, Transcript, Word
+from agentflorence.core.money import Money
+from agentflorence.observability.cost import PriceList
+
+_STT_MODEL = "saaras:v4"
+_SPEAKERS = {"bulbul:v4-flash": "shubh_en_narration", "bulbul:v3": "shubh"}
+
+
+class _Sarvam:
+    name = "sarvam"
+
+    def __init__(
+        self, prices: PriceList, api_key: str, transport: httpx.AsyncBaseTransport | None
+    ) -> None:
+        self._prices = prices
+        self._client = AsyncSarvamAI(
+            api_subscription_key=api_key,
+            httpx_client=http_client(transport, timeout=60),
+            logging={"silent": True},
+        )
+
+
+class SarvamTTS(_Sarvam):
+    def __init__(
+        self,
+        prices: PriceList,
+        api_key: str,
+        *,
+        model: str = "bulbul:v4-flash",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        if model not in _SPEAKERS:
+            raise ValueError("unsupported Sarvam synthesis model")
+        super().__init__(prices, api_key, transport)
+        # The journal reads price_ref from the adapter, so bind it to the dispatched model.
+        self.model = model
+        self.price_ref = f"{self.name}/{model}"
+
+    def _check_request(self, request: SpeechRequest) -> None:
+        if request.model is not None and request.model != self.model:
+            raise ValueError("speech model must match the Sarvam adapter model")
+        if request.pace is not None and not 0.5 <= request.pace <= 2:
+            raise ValueError("Sarvam pace must be between 0.5 and 2")
+
+    def quote(self, request: SpeechRequest) -> Money:
+        self._check_request(request)
+        return quote_usage(
+            self._prices, self.price_ref, "per_1k_characters", Decimal(len(request.text))
+        )
+
+    async def synthesize(self, request: SpeechRequest) -> SpeechAudio:
+        self._check_request(request)
+        try:
+            result = await self._client.text_to_speech.convert(
+                text=request.text,
+                language_code=request.language,
+                model=self.model,
+                speaker=_SPEAKERS[self.model]
+                if request.voice_id == "default"
+                else request.voice_id,
+                pace=1.0 if request.pace is None else request.pace,
+                output_audio_codec="wav",
+                request_options={"max_retries": 0},
+            )
+            wav = base64.b64decode(result.audios[0], validate=True)
+            with wave.open(io.BytesIO(wav)) as audio:
+                if not audio.getnframes():
+                    raise ValueError("empty audio")
+        except ApiError as error:
+            raise provider_failure(self.name, "synthesis", error.status_code) from None
+        except (
+            httpx.RequestError,
+            ValueError,
+            IndexError,
+            TypeError,
+            AttributeError,
+            wave.Error,
+            EOFError,
+        ):
+            raise provider_failure(self.name, "synthesis") from None
+        return SpeechAudio(wav=wav, characters=len(request.text))
+
+
+class SarvamTranscriber(_Sarvam):
+    price_ref = f"sarvam/{_STT_MODEL}"
+
+    def __init__(
+        self, prices: PriceList, api_key: str, *, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        super().__init__(prices, api_key, transport)
+
+    def quote(self, audio_seconds: float) -> Money:
+        return quote_usage(
+            self._prices, self.price_ref, "per_audio_minute", Decimal(str(audio_seconds))
+        )
+
+    async def transcribe(self, audio: bytes, language: str) -> Transcript:
+        try:
+            result = await self._client.speech_to_text.transcribe(
+                file=("narration.wav", audio, "audio/wav"),
+                model=_STT_MODEL,
+                mode="verbatim",
+                language_code=language,
+                timestamp_granularity="word",
+                request_options={"max_retries": 0},
+            )
+            if result.words is None:
+                raise ValueError("missing Sarvam word timestamps")
+            # A null boundary means the provider heard the word but could not time it.
+            words = [
+                Word(text=word.text, start=word.start, end=word.end)
+                for word in result.words
+                if word.start is not None and word.end is not None
+            ]
+            return Transcript(text=result.transcript, words=words)
+        except ApiError as error:
+            raise provider_failure(self.name, "transcription", error.status_code) from None
+        except (httpx.RequestError, ValueError, TypeError, AttributeError):
+            raise provider_failure(self.name, "transcription") from None
