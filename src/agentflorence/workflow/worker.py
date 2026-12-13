@@ -7,6 +7,7 @@ from collections.abc import Callable
 from threading import Event, Thread
 from typing import Literal
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from agentflorence.core.errors import AgentFlorenceError, LimitReachedError, UnknownOutcomeError
@@ -99,6 +100,24 @@ class Worker:
                 time.sleep(idle_s)
 
 
+def publish_readiness(
+    sessions: sessionmaker[Session],
+    registry_digest: str,
+    presence: dict[str, bool],
+) -> None:
+    with sessions.begin() as session:
+        statement = insert(models.Readiness).values(
+            registry_digest=registry_digest,
+            present=presence,
+        )
+        session.execute(
+            statement.on_conflict_do_update(
+                index_elements=[models.Readiness.registry_digest],
+                set_={"present": presence, "updated_at": models.now()},
+            )
+        )
+
+
 def main() -> None:
     from agentflorence.core.settings import Settings
     from agentflorence.observability.logging import configure_logging
@@ -109,7 +128,36 @@ def main() -> None:
     settings = Settings()
     configure_logging()
     migrate(settings.database_url)
-    make_worker(build_services(settings)).run_forever()
+    services = build_services(settings)
+    presence = {
+        name: settings.provider_mode == "live" and bool(value)
+        for name, value in services.keys.items()
+    }
+    stop = Event()
+
+    def refresh() -> None:
+        while not stop.wait(30):
+            try:
+                publish_readiness(services.sessions, services.registry.digest, presence)
+            except Exception as error:
+                log.error(
+                    "key readiness refresh failed",
+                    operation="worker.readiness",
+                    correlation_id=services.registry.digest,
+                    error=error,
+                )
+
+    # Readiness stays current even when a single model request keeps the worker busy.
+    publisher = Thread(target=refresh, daemon=True)
+    try:
+        publish_readiness(services.sessions, services.registry.digest, presence)
+        publisher.start()
+        make_worker(services).run_forever()
+    finally:
+        stop.set()
+        if publisher.is_alive():
+            publisher.join()
+        services.close()
 
 
 if __name__ == "__main__":

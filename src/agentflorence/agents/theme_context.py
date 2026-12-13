@@ -9,15 +9,13 @@ def _read(path: Path) -> str:
 
 def writer_context(themes_root: Path, theme: str) -> str:
     folder = themes_root / theme
-    return "\n\n".join(
-        filter(
-            None,
-            [
-                _read(folder / "tokens" / "tokens.json"),
-                _read(folder / "references" / "layout.md"),
-            ],
-        )
-    )
+    context = [
+        _read(folder / "tokens" / "tokens.json"),
+        _read(folder / "references" / "layout.md"),
+        _read(folder / "references" / "components.md"),
+        checklist(themes_root, theme),
+    ]
+    return "\n\n".join(filter(None, context))
 
 
 def checklist(themes_root: Path, theme: str) -> str:

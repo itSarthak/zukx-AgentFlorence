@@ -8,7 +8,7 @@ from string import Template
 
 from agentflorence.core.run_config import StepName, StepPrompt
 
-_TAGS = "article|angle|plan|findings|search_results|additions"
+_TAGS = "article|angle|plan|findings|search_results|additions|files"
 
 
 def data_block(tag: str, text: str) -> str:
@@ -34,8 +34,17 @@ class PromptLibrary:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def load(self, step: str, override: StepPrompt | None = None) -> Prompt:
+    def load(
+        self,
+        step: str,
+        override: StepPrompt | None = None,
+        *,
+        recorded_version: str | None = None,
+    ) -> Prompt:
         files = sorted(self.root.glob(f"{step}/v*.md"), key=lambda p: int(p.stem[1:]))
+        if recorded_version:
+            label = recorded_version.split("+", 1)[0]
+            files = [file for file in files if f"{step}@{file.stem}" == label]
         if not files:
             raise FileNotFoundError(f"no prompt for step {step!r}")
         text = files[-1].read_text(encoding="utf-8")
@@ -46,6 +55,8 @@ class PromptLibrary:
             sections |= {k: v for k, v in override.model_dump().items() if v}
             custom = hashlib.sha256(override.model_dump_json().encode()).hexdigest()[:8]
             version += f"+custom-{custom}"
+        if recorded_version and recorded_version != version:
+            raise ValueError(f"the recorded prompt version {recorded_version} has changed")
         return Prompt(version, sections)
 
     def versions(self, overrides: dict[StepName, StepPrompt]) -> dict[str, str]:

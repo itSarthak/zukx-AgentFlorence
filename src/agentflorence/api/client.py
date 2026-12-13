@@ -69,6 +69,10 @@ class ApiClient(BaseClient):
         result: list[dict[str, Any]] = self._json("GET", "/api/themes")
         return result
 
+    def preflight(self, config: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = self._json("POST", "/api/preflight", json=config)
+        return result
+
     def start(self, article: str, config: dict[str, Any]) -> dict[str, str]:
         body = {"article": article, "config": config}
         result: dict[str, str] = self._json("POST", "/api/runs", json=body)

@@ -30,13 +30,9 @@ from agentflorence.providers.base import (
     ToolCall,
     quote_tokens,
 )
-from agentflorence.providers.registry import Registry
+from agentflorence.providers.registry import CLAUDE_FALLBACKS, Registry
 
 _ADAPTER = "anthropic"
-_FALLBACKS = {
-    "claude-opus-5-5": ("claude-opus-5", "claude-opus-4-8"),
-    "claude-sonnet-5-5": ("claude-sonnet-5",),
-}
 _STOP: dict[str, StopReason] = {
     "end_turn": "end",
     "tool_use": "tool_use",
@@ -170,7 +166,7 @@ class AnthropicLLM:
                 at,
                 input_overhead=tool_overhead + limit,
             )
-            for model in _FALLBACKS.get(entry.vendor_model, ())
+            for model in CLAUDE_FALLBACKS.get(entry.vendor_model, ())
         ]
         return first + max(again, key=lambda m: m.amount) if again else first
 
@@ -209,8 +205,8 @@ class AnthropicLLM:
                 tools=tools or omit,
                 tool_choice={"type": "auto"} if tools else omit,
                 cache_control={"type": "ephemeral"} if tools else omit,
-                fallbacks="default" if model in _FALLBACKS else omit,
-                betas=["server-side-fallback-2026-07-01"] if model in _FALLBACKS else omit,
+                fallbacks="default" if model in CLAUDE_FALLBACKS else omit,
+                betas=["server-side-fallback-2026-07-01"] if model in CLAUDE_FALLBACKS else omit,
                 timeout=request.deadline if request.deadline is not None else DEFAULT_TIMEOUT_S,
             ) as stream:
                 completed = False

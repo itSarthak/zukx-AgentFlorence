@@ -13,6 +13,7 @@ from agentflorence.agents import reviewer
 from agentflorence.agents.prompts import data_block
 from agentflorence.agents.reviewer import Note
 from agentflorence.agents.scene_writer import (
+    ACTION_SCHEMA,
     TOOLS,
     Checked,
     Scene,
@@ -246,10 +247,21 @@ class RendererTools:
         report = result["report"]
         _record_gates(self.services, self.span.attempt_id, report, scene_hash, stills)
         passed = result["status"] == "done" and report["passed"]
+        failing_frame = next(
+            (
+                problem["frame"]
+                for gate in report.get("gates", [])
+                if gate["gate"] == "layout" and not gate["passed"]
+                for problem in gate.get("detail", {}).get("problems", [])
+                if "frame" in problem
+            ),
+            0,
+        )
         return Checked(
             passed=passed,
             problems=[] if passed else _problems(report, result["errors"]),
             frame=self.services.artifacts.get(stills[0]) if stills else None,
+            frame_time=failing_frame / FPS,
         )
 
     def stills(self, scene: Scene, times: list[float], turn: int) -> list[bytes]:
@@ -302,16 +314,55 @@ def _write(
     retries: int,
     offset: int,
 ) -> Scene:
-    prompt = services.prompts.load("scene_writer", branch.config.prompts.get(StepName.scene_writer))
+    prompt = branch.prompt(services.prompts, StepName.scene_writer)
     llm = StepLLM(
         services, branch, span, role=StepName.scene_writer, input_version=version_of(key, opening)
     )
     tools = RendererTools(services, branch, span, source.narration, source.numbers, offset)
-    images = services.registry.entry(branch.model).capabilities.image_input
+    caps = services.registry.entry(branch.model).capabilities
+    system = prompt.system
+    if not caps.native_tools:
+        schema = canonical_json(ACTION_SCHEMA).decode()
+        system += f"\nReturn one JSON action matching this schema.\n{schema}"
+    if not caps.image_input:
+        system += "\nUse written diagnostics to fix visual issues."
+
+    diagnostic_count = 0
+
+    def diagnose(frames: list[tuple[float, bytes]], turn: int) -> str:
+        if not frames:
+            return "The renderer returned no frames."
+        nonlocal diagnostic_count
+        diagnostic_count += 1
+        fixed = services.registry.reviewer_for(services.settings.provider_mode)
+        vision = StepLLM(
+            services,
+            branch,
+            span,
+            role=StepName.reviewer,
+            model=fixed,
+            input_version=version_of(key, opening, "written-diagnostics", diagnostic_count),
+        )
+        review_prompt = branch.prompt(services.prompts, StepName.reviewer)
+        notes = reviewer.review(
+            vision.generate,
+            review_prompt,
+            plan=source.plan,
+            checklist=checklist(Path(services.settings.themes_dir), branch.config.theme),
+            frames=frames,
+            turn=turn,
+        )
+        return reviewer.diagnostics(notes) or "The reviewer found no visual issues."
 
     def turn_of(history: list[Message], turn: int) -> GenerationResult:
         llm.operation = 0
-        return llm.generate(prompt.system, history, tools=TOOLS, turn=turn)
+        return llm.generate(
+            system,
+            history,
+            schema=None if caps.native_tools else ACTION_SCHEMA,
+            tools=TOOLS if caps.native_tools else None,
+            turn=turn,
+        )
 
     return write_scene(
         turn_of,
@@ -319,7 +370,9 @@ def _write(
         Message(role="user", content=[TextPart(text=opening)]),
         retries=retries,
         max_turns=branch.config.limits.max_turns,
-        images=images,
+        images=caps.image_input,
+        native_tools=caps.native_tools,
+        diagnose=None if caps.image_input else diagnose,
     )
 
 
@@ -336,7 +389,7 @@ def _load_scene(services: Services, digest: str) -> Scene:
 def scene(services: Services, state: RunState) -> dict[str, Any]:
     branch = load_branch(services, state["branch_id"])
     source = material(services, branch)
-    prompt = services.prompts.load("scene_writer", branch.config.prompts.get(StepName.scene_writer))
+    prompt = branch.prompt(services.prompts, StepName.scene_writer)
     opening = prompt.user(
         duration=f"{float(source.narration.duration_s):.1f}",
         words=source.words,
@@ -345,6 +398,14 @@ def scene(services: Services, state: RunState) -> dict[str, Any]:
     )
     limit = branch.config.limits.gate_retries
     with services.spans.attempt(branch.branch_id, "scene") as span:
+        caps = services.registry.entry(branch.model).capabilities
+        with services.sessions.begin() as session:
+            row = lock_branch(session, branch.branch_id)
+            row.assistance = {
+                **row.assistance,
+                "reviewer_assisted": not caps.image_input,
+                "json_actions": not caps.native_tools,
+            }
         # The retries, then one fresh attempt with a clean history, then failure (FR-015).
         for number, retries in ((1, limit), (2, 0)):
             try:
@@ -398,8 +459,8 @@ def _save_findings(
 def review(services: Services, state: RunState) -> dict[str, Any]:
     branch = load_branch(services, state["branch_id"])
     source = material(services, branch)
-    prompt = services.prompts.load("reviewer", branch.config.prompts.get(StepName.reviewer))
-    writer = services.prompts.load("scene_writer", branch.config.prompts.get(StepName.scene_writer))
+    prompt = branch.prompt(services.prompts, StepName.reviewer)
+    writer = branch.prompt(services.prompts, StepName.scene_writer)
     checklist_text = checklist(Path(services.settings.themes_dir), branch.config.theme)
     rounds = branch.config.limits.review_rounds
     current = _load_scene(services, state["scene_hash"])
@@ -416,7 +477,7 @@ def review(services: Services, state: RunState) -> dict[str, Any]:
                 branch,
                 span,
                 role=StepName.reviewer,
-                model=services.registry.reviewer,
+                model=services.registry.reviewer_for(services.settings.provider_mode),
                 input_version=version_of(scene_hash, number),
             )
             notes = reviewer.review(
@@ -430,7 +491,7 @@ def review(services: Services, state: RunState) -> dict[str, Any]:
                 duration=f"{float(source.narration.duration_s):.1f}",
                 words=source.words,
                 plan=data_block("plan", canonical_json(source.plan).decode()),
-                findings=data_block("findings", "\n".join(n.text for n in notes)),
+                findings=data_block("findings", reviewer.diagnostics(notes)),
                 files=data_block(
                     "files",
                     "\n\n".join(f"// {name}\n{code}" for name, code in current.files.items()),

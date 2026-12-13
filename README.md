@@ -76,3 +76,33 @@ make isolation    # starts the stack; the renderer reaches no network, database 
 `make test` starts a throwaway Postgres container on 127.0.0.1:55432.
 
 ## Live checks
+
+Set `PROVIDER_MODE=live` and provide `ANTHROPIC_API_KEY` for the fixed vision reviewer
+(`claude-sonnet-5-5`). Add `GEMINI_API_KEY` or `DEEPSEEK_API_KEY` to select those writers.
+An OpenAI-compatible endpoint needs a model entry with its URL, capabilities, key variable name
+and price reference in `config/models.yaml`, plus an active price in `config/prices.yaml`.
+Compose passes `OPENAI_COMPAT_API_KEY` to the worker by default. For a custom key variable, pass
+it through the worker's environment in a local Compose override.
+
+Set `SARVAM_API_KEY` and a positive `INR_PER_USD` for Sarvam. For ElevenLabs, set
+`ELEVENLABS_API_KEY` and choose a voice ID from your ElevenLabs account. The UI and notebook
+show the supported controls for the selected model and voice. Preflight checks recent worker key
+presence, the reviewer, prices and currency conversion before queuing. Provider keys go to the
+worker only. The API receives presence flags. The Compose stack runs one worker. If you run
+worker replicas, give them the same provider configuration.
+
+Live narration uses the processed audio for the duration and transcript checks. The original
+audio, processed audio and script-aligned timings are retained. With the default tempo and padding,
+the transcript supplies the timings and the run records when synthesis timings were discarded.
+
+Preview a smoke check to see the quote without making a request.
+
+```bash
+make live-smoke PROVIDER=anthropic
+make live-smoke PROVIDER=anthropic MODEL=claude-sonnet-5-5 CONFIRM=1
+```
+
+A provider probe reads its key from the shell that launches it, not from `.env` by itself. Load
+the file first with `set -a; . ./.env; set +a`. Use `PROVIDER=sarvam` or
+`PROVIDER=elevenlabs` for synthesis and transcription. Set `SMOKE_VOICE_ID` for ElevenLabs.
+Confirmed smoke checks spend money and are excluded from `make test`.

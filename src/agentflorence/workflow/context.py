@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentflorence.core.plan import canonical_json
+from agentflorence.core.prompts import Prompt, PromptLibrary
 from agentflorence.core.run_config import ModelParams, RunConfig, StepName
 from agentflorence.observability.paid_call import (
     CallContext,
@@ -36,19 +37,31 @@ class BranchContext:
     model: str
     config: RunConfig
     article_hash: str
+    prompt_versions: dict[str, str]
+
+    def prompt(self, library: PromptLibrary, step: StepName) -> Prompt:
+        return library.load(
+            step,
+            self.config.prompts.get(step),
+            recorded_version=self.prompt_versions.get(step),
+        )
 
 
 def load_branch(services: Services, branch_id: str) -> BranchContext:
     with services.sessions() as session:
         branch = session.get_one(models.Branch, branch_id)
         experiment = session.get_one(models.Experiment, branch.experiment_id)
+        config = RunConfig.model_validate(experiment.run_config)
+        if theme := branch.model_config.get("theme"):
+            config = config.model_copy(update={"theme": theme})
         return BranchContext(
             branch_id=branch.id,
             experiment_id=experiment.id,
             kind=branch.kind,
             model=branch.model_config["model"],
-            config=RunConfig.model_validate(experiment.run_config),
+            config=config,
             article_hash=experiment.article_hash,
+            prompt_versions=experiment.provenance.get("prompts", {}),
         )
 
 
@@ -118,7 +131,15 @@ class StepLLM:
             result = asyncio.run(asyncio.wait_for(provider.generate(dispatched), timeout=deadline))
             return Outcome(
                 response=result.model_dump_json().encode(),
-                usage=[(line, entry.price_ref) for line in result.usage],
+                usage=[
+                    (
+                        line,
+                        f"anthropic/{line.model}"
+                        if entry.provider == "anthropic"
+                        else entry.price_ref,
+                    )
+                    for line in result.usage
+                ],
                 served_model=result.served_model,
                 provider_request_id=result.provider_request_id,
                 latency_ms=result.latency_ms,
@@ -129,7 +150,7 @@ class StepLLM:
                 context=context,
                 kind="llm",
                 provider=entry.provider,
-                model=self.model,
+                model=entry.vendor_model,
                 request=request.journal_bytes(),
                 quote=lambda: provider.quote(request),
             ),

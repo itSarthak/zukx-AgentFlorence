@@ -196,6 +196,12 @@ class Ledger:
             call.ended_at = datetime.now(UTC)
             call.response_hash = response_hash
             call.served_model = served_model
+            if (
+                call.provider == "anthropic"
+                and served_model
+                and served_model != call.requested_model
+            ):
+                branch.assistance = {**branch.assistance, "model_fallback": True}
             call.provider_request_id = provider_request_id
             call.latency_ms = latency_ms
             call.error = error

@@ -3,7 +3,7 @@
 import base64
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx2
 from google import genai
@@ -33,6 +33,7 @@ from agentflorence.providers.base import (
 from agentflorence.providers.registry import Registry
 
 _ADAPTER = "gemini"
+_PAID_CACHE_WRITES_START = date(2027, 1, 12)
 _STOP: dict[str, StopReason] = {
     "STOP": "end",
     "MAX_TOKENS": "max_tokens",
@@ -93,7 +94,12 @@ def _contents(request: GenerationRequest, caps: Capabilities) -> list[types.Cont
     return contents
 
 
-def _usage(usage: types.GenerateContentResponseUsageMetadata | None, model: str) -> UsageLine:
+def _usage(
+    usage: types.GenerateContentResponseUsageMetadata | None,
+    model: str,
+    *,
+    paid_cache_writes: bool,
+) -> UsageLine:
     if usage is None:
         return UsageLine(model=model)
     cached = usage.cached_content_token_count or 0
@@ -105,13 +111,15 @@ def _usage(usage: types.GenerateContentResponseUsageMetadata | None, model: str)
         output = (
             usage.total_token_count - prompt - (usage.tool_use_prompt_token_count or 0) - thoughts
         )
+    fresh = None if prompt is None else prompt - cached + (usage.tool_use_prompt_token_count or 0)
+    # Gemini 4 caches eligible context unasked and does not say how much, so all uncached
+    # input is priced at the dearer write rate: the recorded cost is never too low.
+    written = fresh if paid_cache_writes else 0
     return UsageLine(
         model=model,
-        input_tokens=(
-            None if prompt is None else prompt - cached + (usage.tool_use_prompt_token_count or 0)
-        ),
+        input_tokens=None if fresh is None else fresh - (written or 0),
         cache_read_tokens=cached,
-        cache_write_tokens=0,
+        cache_write_tokens=written,
         output_tokens=None if output is None else output + thoughts,
         reasoning_tokens=thoughts,
         raw=usage.model_dump(mode="json", exclude_unset=True),
@@ -224,7 +232,16 @@ class GeminiLLM:
             content="".join(part.text or "" for part in parts if not part.thought),
             tool_calls=calls,
             stop_reason=stop,
-            usage=[_usage(response.usage_metadata, entry.vendor_model)],
+            usage=[
+                _usage(
+                    response.usage_metadata,
+                    entry.vendor_model,
+                    paid_cache_writes=(
+                        entry.vendor_model.startswith("gemini-4-")
+                        and datetime.now(UTC).date() >= _PAID_CACHE_WRITES_START
+                    ),
+                ),
+            ],
             provider_request_id=response.response_id or "",
             latency_ms=int((time.monotonic() - started) * 1000),
             served_model=response.model_version or entry.vendor_model,

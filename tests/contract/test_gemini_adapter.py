@@ -7,8 +7,23 @@ from tests.contract.llm_cases import SCHEMA, fixture, make_case
 from tests.contract.test_llm_contract import TOOL, make
 
 
+def _gemini_date(monkeypatch: pytest.MonkeyPatch, at: datetime) -> None:
+    from agentflorence.providers import gemini
+
+    class FrozenTime:
+        @staticmethod
+        def now(tz: object = None) -> datetime:
+            return at
+
+    monkeypatch.setattr(gemini, "datetime", FrozenTime)
+
+
 @pytest.mark.parametrize("model", ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-carbon"])
-async def test_sends_thinking_level_and_schema_without_temperature(model: str) -> None:
+async def test_sends_thinking_level_and_schema_without_temperature(
+    model: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _gemini_date(monkeypatch, datetime(2026, 12, 13, tzinfo=UTC))
     case = make_case("gemini", model=model)
     result = await case.adapter.generate(
         make(case.model, params={"effort": "low", "temperature": 0.2}, output_schema=SCHEMA)
@@ -68,3 +83,18 @@ def test_quote_reserves_thought_tokens_separately_from_candidate_limit() -> None
     request = make(case.model, params={"max_output_tokens": 5})
     expected = quote_tokens(case.prices, f"gemini/{case.model}", request, 105, datetime.now(UTC))
     assert case.adapter.quote(request) == expected
+
+
+async def test_automatic_cache_writes_are_priced_from_the_day_they_are_billed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    case = make_case("gemini", model="gemini-4-carbon")
+    _gemini_date(monkeypatch, datetime(2027, 1, 11, tzinfo=UTC))
+    (before,) = (await case.adapter.generate(make(case.model))).usage
+    _gemini_date(monkeypatch, datetime(2027, 1, 12, tzinfo=UTC))
+    (after,) = (await case.adapter.generate(make(case.model))).usage
+
+    # Gemini 4 writes eligible context to its cache unasked, and does not report how much.
+    assert before.input_tokens and before.cache_write_tokens == 0
+    assert (after.input_tokens, after.cache_write_tokens) == (0, before.input_tokens)
+    assert after.cache_read_tokens == before.cache_read_tokens

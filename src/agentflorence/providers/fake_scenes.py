@@ -1,5 +1,7 @@
 """Scene files the fake writers submit. Each writer behaves in one known way for the gates."""
 
+import json
+
 from agentflorence.providers.base import GenerationRequest, Message, ToolCall
 
 GOOD = """\
@@ -46,7 +48,11 @@ CUES = {"grow": {"word": 3, "lead": 0.15}}
 
 
 def _results(message: Message) -> list[str]:
-    return [p.content for p in message.content if p.type == "tool_result"]
+    return [
+        p.content if p.type == "tool_result" else p.text.removeprefix("submit_scene: ")
+        for p in message.content
+        if p.type == "tool_result" or (p.type == "text" and p.text.startswith("submit_scene: "))
+    ]
 
 
 def _source(model: str, submissions: int) -> str:
@@ -65,6 +71,8 @@ def act(request: GenerationRequest) -> tuple[str, list[ToolCall]]:
     last = _results(request.messages[-1])
 
     def call(name: str, arguments: dict[str, object]) -> tuple[str, list[ToolCall]]:
+        if not request.tools:
+            return json.dumps({"action": {"name": name, "input": arguments}}), []
         return "", [ToolCall(id=f"call-{len(request.messages)}", name=name, input=arguments)]
 
     if last and last[0].startswith("saved"):
@@ -72,5 +80,11 @@ def act(request: GenerationRequest) -> tuple[str, list[ToolCall]]:
     text = "".join(p.text for p in request.messages[-1].content if p.type == "text")
     if len(request.messages) == 1 or "Checks failed" in text or (last and saved):
         source = _source(request.model, saved)
-        return call("submit_scene", {"files": {"Scene.jsx": source}, "cues": CUES})
+        return call(
+            "submit_scene",
+            {
+                "files": [{"name": "Scene.jsx", "source": source}],
+                "cues": [{"name": name, **cue} for name, cue in CUES.items()],
+            },
+        )
     return "Nothing more to change.", []

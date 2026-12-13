@@ -31,4 +31,109 @@ models:
     id: fake-reviewer
   - <<: *fake
     id: fake-reviewer-picky
-reviewer: fake-reviewer
+  - id: claude-opus-5-5
+    provider: anthropic
+    api_key_env: ANTHROPIC_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: true
+      params: [max_output_tokens, effort]
+      effort_levels: [low, medium, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_schema
+    price_ref: anthropic/claude-opus-5-5
+  - id: claude-sonnet-5-5
+    provider: anthropic
+    api_key_env: ANTHROPIC_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: true
+      params: [max_output_tokens, effort]
+      effort_levels: [low, medium, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_schema
+    price_ref: anthropic/claude-sonnet-5-5
+  - id: gemini-4-carbon
+    provider: gemini
+    api_key_env: GEMINI_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: true
+      params: [max_output_tokens, effort]
+      effort_levels: [low, medium, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_schema
+    price_ref: gemini/gemini-4-carbon
+  - id: gemini-4-neon
+    provider: gemini
+    api_key_env: GEMINI_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: true
+      params: [max_output_tokens, effort]
+      effort_levels: [low, medium, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_schema
+    price_ref: gemini/gemini-4-neon
+  - id: gemini-4-hydrogen
+    provider: gemini
+    api_key_env: GEMINI_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: true
+      params: [max_output_tokens, effort]
+      effort_levels: [low, medium, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_schema
+    price_ref: gemini/gemini-4-hydrogen
+  - id: gemini-3.8-flash
+    provider: gemini
+    api_key_env: GEMINI_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: true
+      params: [max_output_tokens, effort]
+      effort_levels: [low, medium, high]
+    max_output_tokens: 16000
+    context_tokens: 1048576
+    output_contract: json_schema
+    price_ref: gemini/gemini-3.8-flash
+  - id: deepseek-flash
+    provider: deepseek
+    api_key_env: DEEPSEEK_API_KEY
+    capabilities:
+      image_input: true
+      native_tools: true
+      structured_output: false
+      params: [max_output_tokens, effort]
+      effort_levels: [low, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_object
+    price_ref: deepseek/deepseek-flash
+  - id: deepseek-v4-pro
+    provider: deepseek
+    api_key_env: DEEPSEEK_API_KEY
+    capabilities:
+      image_input: false
+      native_tools: true
+      structured_output: false
+      params: [max_output_tokens, effort]
+      effort_levels: [low, high]
+    max_output_tokens: 16000
+    context_tokens: 1000000
+    output_contract: json_object
+    price_ref: deepseek/deepseek-v4-pro
+reviewer: claude-sonnet-5-5
+mock_reviewer: fake-reviewer

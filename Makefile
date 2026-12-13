@@ -2,7 +2,7 @@ PG_IMAGE := postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f
 TEST_PG := agentflorence-testdb
 export TEST_DATABASE_URL ?= postgresql+psycopg://agentflorence:agentflorence@127.0.0.1:55432/agentflorence
 
-.PHONY: setup testdb testdb-stop test test-py test-renderer test-ui lint up down e2e-mock e2e-parity e2e-gates e2e-limits e2e-recovery isolation
+.PHONY: setup testdb testdb-stop test test-py test-renderer test-ui lint up down e2e-mock e2e-parity e2e-gates e2e-limits e2e-recovery isolation live-smoke
 
 setup:
 	uv sync
@@ -68,3 +68,11 @@ e2e-recovery: testdb
 isolation:
 	docker compose up --build -d --wait
 	uv run pytest tests/integration/test_isolation.py -m isolation
+
+# Preview quotes locally. The live test unlocks sockets only after explicit confirmation.
+PROVIDER ?= anthropic
+LIVE_PYTEST ?= uv run --no-sync pytest
+
+live-smoke:
+	@SMOKE_PROVIDER="$(PROVIDER)" SMOKE_MODEL="$(MODEL)" CONFIRM="$(CONFIRM)" \
+		$(LIVE_PYTEST) -s -rs -m live tests/live/test_smoke.py

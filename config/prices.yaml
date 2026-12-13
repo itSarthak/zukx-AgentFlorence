@@ -1,6 +1,6 @@
 # Versioned. The file's content hash is recorded with every run (FR-035).
 # An explicit 0 is a known free price; a missing entry blocks dispatch.
-version: 2026-12-13.1
+version: 2026-12-13.2
 prices:
   # Stand-in prices so limits and accounting can be exercised without spending.
   - ref: fake/llm
@@ -21,3 +21,148 @@ prices:
     currency: USD
     effective_from: 2026-01-01
     per_request: 0.001
+  # https://platform.claude.com/docs/en/about-claude/pricing (5-minute cache writes)
+  - ref: anthropic/claude-opus-5-5
+    currency: USD
+    effective_from: 2026-12-13
+    per_million: {input: 4, cache_read: .20, cache_write: 5, output: 20}
+  - ref: anthropic/claude-sonnet-5-5
+    currency: USD
+    effective_from: 2026-12-13
+    per_million: {input: 2, cache_read: .10, cache_write: 2.50, output: 10}
+  - ref: anthropic/claude-opus-5
+    currency: USD
+    effective_from: 2026-12-13
+    per_million: {input: 5, cache_read: .50, cache_write: 6.25, output: 25}
+  - ref: anthropic/claude-opus-4-8
+    currency: USD
+    effective_from: 2026-12-13
+    per_million: {input: 5, cache_read: .50, cache_write: 6.25, output: 25}
+  - ref: anthropic/claude-sonnet-5
+    currency: USD
+    effective_from: 2026-12-13
+    per_million: {input: 2, cache_read: .20, cache_write: 2.50, output: 10}
+  # https://aistudio.google.com/docs/pricing (Standard tier)
+  - ref: gemini/gemini-4-carbon
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-01-11
+    per_million: {input: 4, cache_read: .20, cache_write: 0, output: 20}
+  - ref: gemini/gemini-4-carbon
+    currency: USD
+    effective_from: 2027-01-12
+    per_million: {input: 4, cache_read: .20, cache_write: 5, output: 20}
+  - ref: gemini/gemini-4-neon
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-01-11
+    per_million: {input: 3, cache_read: .15, cache_write: 0, output: 15}
+  - ref: gemini/gemini-4-neon
+    currency: USD
+    effective_from: 2027-01-12
+    per_million: {input: 3, cache_read: .15, cache_write: 3.75, output: 15}
+  - ref: gemini/gemini-4-hydrogen
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-01-11
+    per_million: {input: 1.50, cache_read: .075, cache_write: 0, output: 7.50}
+  - ref: gemini/gemini-4-hydrogen
+    currency: USD
+    effective_from: 2027-01-12
+    per_million: {input: 1.50, cache_read: .075, cache_write: 1.875, output: 7.50}
+  - ref: gemini/gemini-3.8-flash
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2026-12-31
+    per_million: {input: .75, cache_read: .075, cache_write: 0, output: 3.75}
+  - ref: gemini/gemini-3.8-flash
+    currency: USD
+    effective_from: 2027-01-01
+    per_million: {input: 1.50, cache_read: .15, cache_write: 0, output: 7.50}
+  # https://api-docs.deepseek.com/quick_start/pricing/
+  # Peak windows use UTC. Update the State Council holiday calendar before 2028.
+  - ref: deepseek/deepseek-flash
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-12-31
+    per_million: {input: .15, cache_read: .003, cache_write: 0, output: .60}
+  - ref: deepseek/deepseek-flash
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-12-31
+    per_million: {input: .30, cache_read: .006, cache_write: 0, output: 1.20}
+    window: &deepseek_peak
+      timezone: UTC
+      days: [mon, tue, wed, thu, fri]
+      hours: [[1, 4], [6, 10]]
+      excluded_dates:
+        - 2027-01-01
+        - 2027-01-02
+        - 2027-01-03
+        - 2027-02-05
+        - 2027-02-06
+        - 2027-02-07
+        - 2027-02-08
+        - 2027-02-09
+        - 2027-02-10
+        - 2027-02-11
+        - 2027-02-12
+        - 2027-02-13
+        - 2027-04-03
+        - 2027-04-04
+        - 2027-04-05
+        - 2027-05-01
+        - 2027-05-02
+        - 2027-05-03
+        - 2027-05-04
+        - 2027-05-05
+        - 2027-06-09
+        - 2027-09-15
+        - 2027-10-01
+        - 2027-10-02
+        - 2027-10-03
+        - 2027-10-04
+        - 2027-10-05
+        - 2027-10-06
+        - 2027-10-07
+  - ref: deepseek/deepseek-v4-pro
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-12-31
+    per_million: {input: .66, cache_read: .022, cache_write: 0, output: 1.98}
+  - ref: deepseek/deepseek-v4-pro
+    currency: USD
+    effective_from: 2026-12-13
+    effective_to: 2027-12-31
+    per_million: {input: 1.32, cache_read: .044, cache_write: 0, output: 3.96}
+    window: *deepseek_peak
+  # https://docs.sarvam.ai/api/getting-started/pricing
+  - ref: sarvam/bulbul:v4-flash
+    currency: INR
+    effective_from: 2026-12-13
+    per_1k_characters: 2.00
+  - ref: sarvam/bulbul:v3
+    currency: INR
+    effective_from: 2026-12-13
+    per_1k_characters: 3.00
+  - ref: sarvam/saaras:v4
+    currency: INR
+    effective_from: 2026-12-13
+    per_audio_minute: 0.49
+  # https://elevenlabs.io/pricing/api
+  - ref: elevenlabs/eleven_v4
+    currency: USD
+    effective_from: 2026-12-13
+    per_1k_characters: 0.08
+  - ref: elevenlabs/eleven_multilingual_v2
+    currency: USD
+    effective_from: 2026-12-13
+    per_1k_characters: 0.08
+  - ref: elevenlabs/eleven_flash_v2_5
+    currency: USD
+    effective_from: 2026-12-13
+    per_1k_characters: 0.04
+  - ref: elevenlabs/scribe_v3
+    currency: USD
+    effective_from: 2026-12-13
+    per_audio_minute: 0.003333333333333334

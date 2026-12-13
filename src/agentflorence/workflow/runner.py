@@ -11,7 +11,7 @@ from agentflorence.storage import models
 from agentflorence.storage.queue import Claim, lock_branch
 from agentflorence.workflow import interrupts
 from agentflorence.workflow.graph import build_graph
-from agentflorence.workflow.nodes import production, upstream
+from agentflorence.workflow.nodes import narration, production, upstream
 from agentflorence.workflow.services import Services
 from agentflorence.workflow.state import Parts, RunState
 from agentflorence.workflow.worker import Result, Worker
@@ -50,7 +50,7 @@ def _nodes(services: Services) -> dict[str, Any]:
         "plan": plain(upstream.plan),
         "critique": plain(upstream.critique),
         "approval_pause": pausing(interrupts.approval_pause),
-        "narration": plain(upstream.narration),
+        "narration": plain(narration.narration),
         "scene": plain(production.scene),
         "review": plain(production.review),
         "render": plain(production.render),

@@ -42,6 +42,7 @@ def add_narration(
     *,
     branch_id: str,
     plan_version_id: str,
+    approval_pause_id: str,
     audio_hash: str,
     raw_audio_hash: str,
     timings_hash: str,
@@ -50,16 +51,6 @@ def add_narration(
     status: str,
     reason: str | None = None,
 ) -> models.Narration:
-    existing = session.scalar(
-        select(models.Narration).where(
-            models.Narration.branch_id == branch_id,
-            models.Narration.plan_version_id == plan_version_id,
-            models.Narration.audio_hash == audio_hash,
-            models.Narration.status == status,
-        )
-    )
-    if existing:
-        return existing
     count = session.scalar(
         select(func.count())
         .select_from(models.Narration)
@@ -69,6 +60,7 @@ def add_narration(
         branch_id=branch_id,
         version=(count or 0) + 1,
         plan_version_id=plan_version_id,
+        approval_pause_id=approval_pause_id,
         audio_hash=audio_hash,
         raw_audio_hash=raw_audio_hash,
         timings_hash=timings_hash,

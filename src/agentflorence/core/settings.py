@@ -1,10 +1,13 @@
-"""Environment settings. Keys are read here and nowhere else, so they have one way in (FR-042)."""
+"""Environment settings shared by the API and worker (FR-042)."""
 
+from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+READINESS_TTL = timedelta(minutes=2)
 
 
 class Settings(BaseSettings):
@@ -24,14 +27,6 @@ class Settings(BaseSettings):
     mlflow_url: str = ""
     postgres_password: SecretStr = SecretStr("")
     jupyter_token: SecretStr = SecretStr("")
-
-    anthropic_api_key: SecretStr = SecretStr("")
-    gemini_api_key: SecretStr = SecretStr("")
-    deepseek_api_key: SecretStr = SecretStr("")
-    openai_compat_api_key: SecretStr = SecretStr("")
-    sarvam_api_key: SecretStr = SecretStr("")
-    elevenlabs_api_key: SecretStr = SecretStr("")
-    tavily_api_key: SecretStr = SecretStr("")
 
     inr_per_usd: Decimal | None = None
 

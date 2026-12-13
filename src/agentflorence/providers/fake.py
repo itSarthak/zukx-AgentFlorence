@@ -182,7 +182,7 @@ class FakeLLM:
 
     def _answer(self, request: GenerationRequest) -> tuple[str, list[ToolCall]]:
         title = (request.output_schema or {}).get("title", "")
-        if request.tools:
+        if request.tools or title == "SceneAction":
             return fake_scenes.act(request)
         if title in self.script:
             return self.script[title](request), []

@@ -229,6 +229,11 @@ class Narration(Base):
     __table_args__ = (UniqueConstraint("branch_id", "version"),)
     id: Mapped[str] = pk()
     branch_id: Mapped[str] = fk("branch.id")
+    approval_pause_id: Mapped[str | None] = mapped_column(
+        Id,
+        ForeignKey("pause.id", ondelete="CASCADE"),
+        unique=True,
+    )
     version: Mapped[int]
     plan_version_id: Mapped[str] = fk("plan_version.id")
     audio_hash: Mapped[str]

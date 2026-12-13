@@ -64,7 +64,13 @@ def approval_pause(services: Services, state: RunState, config: RunnableConfig) 
     with services.sessions() as session:
         plan = session.get_one(models.PlanVersion, state["plan_version_id"])
     # A rejected narration reopens approval, so the reason is part of what is being approved.
-    approving = canonical_json([plan.artifact_hash, state.get("rejection", "")])
+    approval = state.get("approval", {})
+    rejecting = state.get("rejection")
+    identity = [plan.artifact_hash, rejecting or ""]
+    if rejecting:
+        # Identical failures still need distinct pauses, each accepting one decision.
+        identity.append(approval["pause_id"])
+    approving = canonical_json(identity)
     input_hash = hashlib.sha256(approving).hexdigest()
     decision = wait_for_decision(
         services, branch_id, "approval", input_hash, config, state.get("rejection") or None
@@ -79,8 +85,8 @@ def approval_pause(services: Services, state: RunState, config: RunnableConfig) 
         "plan_version_id": plan_version_id,
         "approval": {
             "pause_id": decision["pause_id"],
-            "theme": decision.get("theme"),
-            "voice": decision.get("voice"),
+            "theme": decision.get("theme") or approval.get("theme"),
+            "voice": decision.get("voice") or approval.get("voice"),
         },
         "rejection": "",
     }
