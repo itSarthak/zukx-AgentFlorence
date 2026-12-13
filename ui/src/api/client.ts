@@ -54,7 +54,14 @@ export type PlanLine = {
   readout: string;
 };
 export type Plan = { lines: PlanLine[] };
-export type Voice = { provider: string; voice_id: string; [key: string]: unknown };
+export type Voice = {
+  provider: string;
+  voice_id: string;
+  model?: string | null;
+  pace?: number | null;
+  stability?: number | null;
+  other?: Record<string, number | boolean | string>;
+};
 export type Pause = {
   id: string;
   kind: "angle" | "research" | "approval";
@@ -98,12 +105,43 @@ export type Branch = {
 };
 export type Run = { id: string; title: string; status: string; mode: string; branches: Branch[] };
 export type RunRow = { id: string; title: string; status: string; created_at: string };
-export type Model = { id: string; ready: boolean };
+export type Model = { id: string; provider?: string; ready: boolean; reason?: string };
 export type WorkingLimits = {
   max_cost_usd: string | number;
   max_turns: number;
   max_minutes: number;
+  review_rounds: number;
+  gate_retries: number;
 };
+type JsonSchemaField = {
+  enum?: string[];
+  properties?: Record<string, JsonSchemaField>;
+  minimum?: number;
+  exclusiveMinimum?: number;
+  maximum?: number;
+};
+export type Control = { supported: boolean; reason?: string | null };
+export type ModelControls = {
+  controls: Record<string, Control>;
+  effort_levels: string[];
+  max_output_tokens: number;
+};
+export type VoiceControls = {
+  default_model: string;
+  requires_voice_id: boolean;
+  controls: Record<string, Control & { min: number; max: number }>;
+  models: Record<string, { settings: string[]; reasons: string[] }>;
+};
+export type ConfigSchema = {
+  schema?: JsonSchemaField & { $defs: Record<string, JsonSchemaField> };
+  defaults: { limits: WorkingLimits; shared_limits: WorkingLimits };
+  models?: Record<string, ModelControls>;
+  voices?: Record<string, VoiceControls>;
+  reviewer?: string;
+  provider_mode?: string;
+  availability?: { comparison?: string; research?: string };
+};
+export type Preflight = { ready: boolean; errors: string[]; degradations: string[] };
 export type Theme = { name: string; version: string; ready: boolean };
 
 export type HistoryRow = RunRow & {
@@ -153,7 +191,8 @@ export const artifactUrl = (hash: string) => `/api/artifacts/${hash}`;
 
 export const api = {
   models: () => request<Model[]>("GET", "/api/models"),
-  configSchema: () => request<{ defaults: { limits: WorkingLimits } }>("GET", "/api/config/schema"),
+  configSchema: () => request<ConfigSchema>("GET", "/api/config/schema"),
+  preflight: (config: Record<string, unknown>) => request<Preflight>("POST", "/api/preflight", config),
   themes: () => request<Theme[]>("GET", "/api/themes"),
   runs: () => request<HistoryRow[]>("GET", "/api/runs"),
   trace: (id: string) => request<Trace>("GET", `/api/runs/${id}/trace`),

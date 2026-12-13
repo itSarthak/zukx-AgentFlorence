@@ -1,20 +1,21 @@
 import { Alert, Button, Card, NativeSelect, Stack, Text, Textarea, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 
-import { api, type Pause, type Theme } from "../../api/client";
+import { api, type ConfigSchema, type Pause, type Theme, type Voice } from "../../api/client";
+import { VoiceFields } from "../config/VoiceFields";
 import { useAction } from "./useAction";
-
-const VOICES = ["fake"];
 
 export function Approval({ pause, onDone }: { pause: Pause; onDone: () => unknown }) {
   const [lines, setLines] = useState(pause.payload.plan?.lines ?? []);
   const [themes, setThemes] = useState<Theme[]>([]);
   const [theme, setTheme] = useState(pause.payload.theme ?? "");
-  const [voice, setVoice] = useState(pause.payload.voice?.provider ?? "fake");
+  const [voice, setVoice] = useState<Voice>(pause.payload.voice ?? { provider: "fake", voice_id: "default" });
+  const [schema, setSchema] = useState<ConfigSchema>();
   const { act, busy, error } = useAction(onDone);
   const words = lines.map((l) => l.text).join(" ").split(/\s+/).filter(Boolean).length;
 
   useEffect(() => {
+    api.configSchema().then(setSchema).catch(() => {});
     api.themes().then(setThemes).catch(() => setThemes([]));
   }, []);
 
@@ -23,7 +24,7 @@ export function Approval({ pause, onDone }: { pause: Pause; onDone: () => unknow
       api.decide(pause, "approve", {
         plan: { lines },
         theme,
-        voice: { ...pause.payload.voice, provider: voice },
+        voice,
       }),
     );
 
@@ -60,7 +61,7 @@ export function Approval({ pause, onDone }: { pause: Pause; onDone: () => unknow
         value={theme}
         onChange={(e) => setTheme(e.currentTarget.value)}
       />
-      <NativeSelect label="Voice" data={VOICES} value={voice} onChange={(e) => setVoice(e.currentTarget.value)} />
+      <VoiceFields catalog={schema?.voices} value={voice} onChange={setVoice} />
       {error && <Alert color="red">{error}</Alert>}
       <Button loading={busy} onClick={() => void approve()}>
         Approve
