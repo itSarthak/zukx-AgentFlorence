@@ -61,6 +61,9 @@ class Providers:
         self._factories = factories
         self._built: dict[str, LLMProvider] = {}
 
+    def override(self, name: str, provider: LLMProvider) -> None:
+        self._built[name] = provider
+
     def for_model(self, model: str) -> LLMProvider:
         name = self.registry.entry(model).provider
         if name not in self._built:

@@ -2,7 +2,7 @@ PG_IMAGE := postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f
 TEST_PG := agentflorence-testdb
 export TEST_DATABASE_URL ?= postgresql+psycopg://agentflorence:agentflorence@127.0.0.1:55432/agentflorence
 
-.PHONY: setup testdb testdb-stop test test-py test-renderer test-ui lint up down
+.PHONY: setup testdb testdb-stop test test-py test-renderer test-ui lint up down e2e-mock e2e-parity
 
 setup:
 	uv sync
@@ -47,3 +47,10 @@ up:
 
 down:
 	docker compose down
+
+# A mock article to a real MP4 through the real renderer. No keys, no spend.
+e2e-mock: testdb
+	uv run pytest tests/integration/test_e2e_mock.py -m e2e
+
+e2e-parity: testdb
+	uv run pytest tests/integration/test_e2e_parity.py -m "e2e or integration"

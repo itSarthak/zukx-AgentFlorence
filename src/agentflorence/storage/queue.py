@@ -52,4 +52,8 @@ class Queue:
 
     def finish(self, job_id: str, status: str = "done") -> None:
         with self._sessions.begin() as session:
-            session.get_one(models.Job, job_id).status = status
+            job = session.get_one(models.Job, job_id)
+            branch = session.get_one(models.Branch, job.branch_id, with_for_update=True)
+            # A decision that arrived while the job was still running could not add a second job,
+            # so this one goes back on the queue instead of being closed.
+            job.status = "queued" if branch.status == "queued" else status

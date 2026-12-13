@@ -9,5 +9,6 @@ COPY renderer/package.json renderer/package-lock.json ./
 RUN npm ci --no-fund --no-audit --omit=dev
 COPY renderer/ ./
 COPY themes/ ../themes/
+ENV HOST=0.0.0.0
 USER node
 CMD ["node", "server.mjs"]

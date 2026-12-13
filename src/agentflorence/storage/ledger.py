@@ -44,6 +44,7 @@ class Ledger:
         model: str,
         request_hash: str,
         quote_usd: Decimal,
+        repeatable: bool = False,
     ) -> Begun:
         """Return the stored result of a finished call, or commit the intent to make one."""
         problem: Exception
@@ -56,6 +57,12 @@ class Ledger:
                 call = session.scalar(select(models.Call).where(models.Call.call_key == key))
                 if call is None:
                     break
+                if repeatable and call.status != "succeeded":
+                    if call.status == "intended":
+                        call.status = "failed"
+                        branch.reserved_usd -= call.reserved_usd
+                    retry += 1
+                    continue
                 if call.status in ("intended", "unknown"):
                     call.status = "unknown"
                 elif call.request_hash != request_hash:

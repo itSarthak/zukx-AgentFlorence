@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from agentflorence.storage.artifacts import FileArtifactStore
 from agentflorence.storage.db import make_engine, make_sessions, migrate
+from tests.support.harness import Harness, build_harness
 
 ADMIN_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -59,3 +60,10 @@ def sessions(database_url: str) -> Iterator[sessionmaker[Session]]:
 @pytest.fixture
 def artifacts(sessions: sessionmaker[Session], tmp_path: Path) -> FileArtifactStore:
     return FileArtifactStore(tmp_path / "artifacts", sessions)
+
+
+@pytest.fixture
+def app(database_url: str, tmp_path: Path) -> Iterator[Harness]:
+    harness = build_harness(database_url, tmp_path)
+    yield harness
+    harness.services.close()

@@ -53,6 +53,8 @@ class PaidCall:
     model: str
     request: bytes
     quote: Money
+    # Free local work (rendering) may simply be done again after a failure or a crash.
+    repeatable: bool = False
 
 
 @dataclass
@@ -93,6 +95,7 @@ class PaidCaller:
             model=spec.model,
             request_hash=hashlib.sha256(spec.request).hexdigest(),
             quote_usd=quote.amount / rate if rate else Decimal(0),
+            repeatable=spec.repeatable,
         )
         if begun.replay_hash is not None:
             return self.artifacts.get(begun.replay_hash)
@@ -107,6 +110,16 @@ class PaidCaller:
                 raise UnknownOutcomeError(error.message, call_id=begun.call_id) from error
             raise
         except Exception as error:
+            if spec.repeatable:
+                self.ledger.finish(
+                    begun.call_id,
+                    status="failed",
+                    usage=[],
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                    error={"message": redact(str(error)), "billing": "not_billed"},
+                    billed=False,
+                )
+                raise
             # The request may have reached the provider, so it is not safe to send it again.
             self.ledger.mark_unknown(begun.call_id)
             log.error(

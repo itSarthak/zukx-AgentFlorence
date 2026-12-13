@@ -30,3 +30,81 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   }
   return (await response.json()) as T;
 }
+
+export type Metric = { value: number | string | null; incomplete: boolean };
+export type Metrics = {
+  calls: number;
+  latency_ms: number;
+  cost_usd: Metric;
+  input_tokens: Metric;
+  cache_read_tokens: Metric;
+  cache_write_tokens: Metric;
+  output_tokens: Metric;
+  reasoning_tokens: Metric;
+  total_tokens: Metric;
+};
+export type Step = Metrics & { step: string; status: string; attempts: number };
+export type PlanLine = {
+  text: string;
+  diagram_change: string;
+  appears: string;
+  leaves: string;
+  carries_over: string;
+  colour_roles: Record<string, string>;
+  readout: string;
+};
+export type Plan = { lines: PlanLine[] };
+export type Voice = { provider: string; voice_id: string; [key: string]: unknown };
+export type Pause = {
+  id: string;
+  kind: "angle" | "research" | "approval";
+  status: string;
+  input_hash: string;
+  reason: string | null;
+  payload: {
+    angles?: { title: string; idea: string }[];
+    plan?: Plan;
+    plan_version?: number;
+    word_count?: number;
+    warnings?: string[];
+    theme?: string;
+    voice?: Voice;
+  };
+};
+export type Branch = {
+  id: string;
+  kind: string;
+  model: string;
+  repetition: number;
+  status: string;
+  stop_reason: string | null;
+  rating: number | null;
+  rating_note: string | null;
+  pauses: Pause[];
+  video: { hash: string } | null;
+  steps: Step[];
+  totals: Metrics;
+};
+export type Run = { id: string; title: string; status: string; mode: string; branches: Branch[] };
+export type RunRow = { id: string; title: string; status: string; created_at: string };
+export type Model = { id: string; ready: boolean };
+export type Theme = { name: string; version: string; ready: boolean };
+
+export const artifactUrl = (hash: string) => `/api/artifacts/${hash}`;
+
+export const api = {
+  models: () => request<Model[]>("GET", "/api/models"),
+  themes: () => request<Theme[]>("GET", "/api/themes"),
+  runs: () => request<RunRow[]>("GET", "/api/runs"),
+  inspect: (id: string) => request<Run>("GET", `/api/runs/${id}`),
+  start: (article: string, config: Record<string, unknown>) =>
+    request<{ id: string }>("POST", "/api/runs", { article, config }),
+  decide: (pause: Pause, decision: string, edits: Record<string, unknown>) =>
+    request("POST", `/api/pauses/${pause.id}/decision`, {
+      input_hash: pause.input_hash,
+      decision,
+      edits,
+    }),
+  rate: (branchId: string, rating: number, note: string) =>
+    request("PUT", `/api/branches/${branchId}/rating`, { rating, note }),
+};

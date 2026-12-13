@@ -69,3 +69,20 @@ class Worker:
         while True:
             if not self.run_once():
                 time.sleep(idle_s)
+
+
+def main() -> None:
+    from agentflorence.core.settings import Settings
+    from agentflorence.observability.logging import configure_logging
+    from agentflorence.storage.db import migrate
+    from agentflorence.workflow.runner import make_worker
+    from agentflorence.workflow.services import build_services
+
+    settings = Settings()
+    configure_logging()
+    migrate(settings.database_url)
+    make_worker(build_services(settings)).run_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,142 @@
+import { MantineProvider } from "@mantine/core";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { anglePause, approvalPause, branch, metrics, run } from "./fixtures";
+import { RunPage } from "./RunPage";
+
+type Sent = { method: string; path: string; body: unknown; headers: Record<string, string> };
+
+let sent: Sent[];
+let current = run(branch());
+
+beforeEach(() => {
+  sent = [];
+  window.location.hash = "";
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET";
+    sent.push({
+      method,
+      path,
+      body: init.body ? JSON.parse(String(init.body)) : undefined,
+      headers: (init.headers ?? {}) as Record<string, string>,
+    });
+    const reply = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
+    if (path === "/api/models") return reply([{ id: "fake-writer-good", ready: true }]);
+    if (path === "/api/themes") return reply([{ name: "manim-style-ui", version: "v1", ready: true }]);
+    if (path === "/api/runs" && method === "GET") return reply([]);
+    if (path === "/api/runs") return reply({ id: "r1" });
+    if (path === "/api/runs/r1") return reply(current);
+    return reply({ status: "accepted" });
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const show = () =>
+  render(
+    <MantineProvider>
+      <RunPage />
+    </MantineProvider>,
+  );
+const changes = () => sent.filter((s) => s.method !== "GET");
+const open = () => {
+  window.location.hash = "#run=r1";
+  show();
+};
+
+describe("run screens", () => {
+  it("starts a run from the form with the required header", async () => {
+    current = run(branch({ status: "queued" }));
+    show();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Article"), "One idea.");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0]).toMatchObject({
+      method: "POST",
+      path: "/api/runs",
+      body: { article: "One idea.", config: { models: ["fake-writer-good"], mode: "single" } },
+      headers: { "X-AgentFlorence-Client": "web" },
+    });
+  });
+
+  it("picks an angle against the hash that was shown", async () => {
+    current = run(branch({ pauses: [anglePause] }));
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText(/Slow requests/));
+    await user.click(screen.getByRole("button", { name: "Use this angle" }));
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0]).toMatchObject({
+      path: "/api/pauses/p1/decision",
+      body: { input_hash: "h1", decision: "choose", edits: { index: 1 } },
+    });
+  });
+
+  it("sends an edited angle as text", async () => {
+    current = run(branch({ pauses: [anglePause] }));
+    open();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Or write your own"), "My angle");
+    await user.click(screen.getByRole("button", { name: "Use this angle" }));
+    await waitFor(() => expect(changes()[0]?.body).toMatchObject({ edits: { text: "My angle" } }));
+  });
+
+  it("edits the script, picks theme and voice, and approves", async () => {
+    current = run(branch({ pauses: [approvalPause] }));
+    open();
+    const user = userEvent.setup();
+    expect(await screen.findByText(/the script has 5 words/)).toBeTruthy();
+    const first = screen.getByLabelText("Line 1");
+    await user.clear(first);
+    await user.type(first, "New words.");
+    expect(screen.getByLabelText("Theme")).toBeTruthy();
+    expect(screen.getByLabelText("Voice")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0]?.body).toMatchObject({
+      input_hash: "h2",
+      decision: "approve",
+      edits: { plan: { lines: [{ text: "New words.", readout: "one core" }] }, theme: "manim-style-ui" },
+    });
+  });
+
+  it("plays the video, shows step metrics and records a rating", async () => {
+    current = run(
+      branch({
+        status: "delivered",
+        video: { hash: "abc" },
+        steps: [
+          { step: "render", status: "succeeded", attempts: 1, latency_ms: 4000, ...metrics("0") },
+          { step: "plan", status: "succeeded", attempts: 1, latency_ms: 900, ...metrics(null, true) },
+        ],
+      }),
+    );
+    open();
+    const user = userEvent.setup();
+    const video = await screen.findByLabelText("Delivered video");
+    expect(video.getAttribute("src")).toBe("/api/artifacts/abc");
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("render")).toBeTruthy();
+    expect(within(table).getByText("unknown")).toBeTruthy();
+    await user.click(screen.getByLabelText("Rating 4"));
+    await user.type(screen.getByLabelText("Note"), "clear");
+    await user.click(screen.getByRole("button", { name: "Save rating" }));
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    expect(changes()[0]).toMatchObject({
+      method: "PUT",
+      path: "/api/branches/b1/rating",
+      body: { rating: 4, note: "clear" },
+    });
+  });
+
+  it("shows why a branch stopped", async () => {
+    current = run(branch({ status: "failed", stop_reason: "gates still failing: layout" }));
+    open();
+    expect(await screen.findByText(/gates still failing: layout/)).toBeTruthy();
+  });
+});

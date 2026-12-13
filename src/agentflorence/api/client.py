@@ -1,5 +1,7 @@
 """The typed client the notebook uses. It sends the same commands the web UI sends (FR-024)."""
 
+import json
+import time
 from typing import Any
 
 import httpx
@@ -50,3 +52,98 @@ class BaseClient:
     def health(self) -> dict[str, str]:
         result: dict[str, str] = self._json("GET", "/api/health")
         return result
+
+
+class ApiClient(BaseClient):
+    """One method per endpoint. It returns the API's JSON, so both clients show the same figures."""
+
+    def config_schema(self) -> dict[str, Any]:
+        result: dict[str, Any] = self._json("GET", "/api/config/schema")
+        return result
+
+    def models(self) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = self._json("GET", "/api/models")
+        return result
+
+    def themes(self) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = self._json("GET", "/api/themes")
+        return result
+
+    def start(self, article: str, config: dict[str, Any]) -> dict[str, str]:
+        body = {"article": article, "config": config}
+        result: dict[str, str] = self._json("POST", "/api/runs", json=body)
+        return result
+
+    def runs(self) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = self._json("GET", "/api/runs")
+        return result
+
+    def inspect(self, run_id: str) -> dict[str, Any]:
+        result: dict[str, Any] = self._json("GET", f"/api/runs/{run_id}")
+        return result
+
+    def _decide(
+        self, pause_id: str, input_hash: str, decision: str, edits: dict[str, Any]
+    ) -> dict[str, str]:
+        body = {
+            "input_hash": input_hash,
+            "decision": decision,
+            "edits": {k: v for k, v in edits.items() if v is not None},
+        }
+        result: dict[str, str] = self._json("POST", f"/api/pauses/{pause_id}/decision", json=body)
+        return result
+
+    def pick(
+        self, pause_id: str, input_hash: str, index: int | None = None, text: str | None = None
+    ) -> dict[str, str]:
+        return self._decide(pause_id, input_hash, "choose", {"index": index, "text": text})
+
+    def approve(
+        self,
+        pause_id: str,
+        input_hash: str,
+        plan: dict[str, Any] | None = None,
+        theme: str | None = None,
+        voice: dict[str, Any] | None = None,
+    ) -> dict[str, str]:
+        edits = {"plan": plan, "theme": theme, "voice": voice}
+        return self._decide(pause_id, input_hash, "approve", edits)
+
+    def rate(self, branch_id: str, rating: int, note: str = "") -> dict[str, Any]:
+        body = {"rating": rating, "note": note}
+        result: dict[str, Any] = self._json("PUT", f"/api/branches/{branch_id}/rating", json=body)
+        return result
+
+    def artifact(self, digest: str) -> bytes:
+        return self._request("GET", f"/api/artifacts/{digest}").content
+
+    @staticmethod
+    def _parse_events(lines: str) -> list[dict[str, Any]]:
+        return [json.loads(line[6:]) for line in lines.splitlines() if line.startswith("data: ")]
+
+    def events(self, run_id: str, after: int = 0) -> list[dict[str, Any]]:
+        params = {"run": run_id, "after": after, "follow": "false"}
+        return self._parse_events(self._request("GET", "/api/events", params=params).text)
+
+    def wait_for(self, run_id: str, status: str, timeout: float = 900) -> dict[str, Any]:
+        """Return the run once any of its branches reaches the status."""
+        deadline = time.monotonic() + timeout
+        seen = 0
+        while True:
+            run = self.inspect(run_id)
+            if any(b["status"] == status for b in run["branches"]):
+                return run
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"no branch of run {run_id} reached {status!r}")
+            params: dict[str, Any] = {"run": run_id, "after": seen}
+            with self._http.stream(
+                "GET", "/api/events", params=params, headers={CLIENT_HEADER: self.name}
+            ) as response:
+                for line in response.iter_lines():
+                    if line.startswith("data: "):
+                        event = json.loads(line[6:])
+                        seen = event["id"]
+                        if event["status"] == status:
+                            break
+                    if time.monotonic() >= deadline:
+                        break

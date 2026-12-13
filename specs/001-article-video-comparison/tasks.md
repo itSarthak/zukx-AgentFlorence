@@ -123,32 +123,32 @@ in mock mode, from web UI or notebook.
 
 ### Tests for User Story 1
 
-- [ ] T046 [P] [US1] Write `tests/integration/test_article_ingest.py`: Markdown and plain text stored byte for byte; empty and over 50,000 characters refused (FR-001)
-- [ ] T047 [P] [US1] Write `tests/integration/test_upstream_graph.py`: 2-3 angles then a persisted pause; pick or edit resumes; plan has per-line diagram change, appears, leaves, carries over, colour roles, readout; one critique with no planner history; approval pause; instruction-like text in the article reaches the model only as delimited data (FR-002, FR-004, FR-005, FR-006, FR-041)
-- [ ] T048 [P] [US1] Write `tests/integration/test_pause_decisions.py`: stale `input_hash` or second different decision gives 409; same decision repeated returns the first result; resuming a node does not call the fake model again
-- [ ] T049 [P] [US1] Write `tests/integration/test_versions.py`: an edited plan creates a new `plan_version` with parent; narration and timings are frozen and earlier versions stay readable (FR-007, FR-008)
-- [ ] T050 [P] [US1] Write `tests/integration/test_api_runs.py` for start, inspect, decisions, rating 1-5 only on delivered branches, artifact download with `nosniff`, and the event stream (contracts/api.md) (FR-012, FR-013)
-- [ ] T051 [P] [US1] Write `renderer/test/engine.test.mjs`: the fixed scene renders 1080x1920 frames at 30 fps from one seekable time value, and the MP4 has H.264, AAC, yuv420p, BT.709 limited range
-- [ ] T052 [P] [US1] Write `tests/integration/test_e2e_mock.py`: mock article to delivered MP4 through both pauses with per-step metrics, and a run started by one client is approved and inspected by another (FR-011, FR-046)
-- [ ] T053 [P] [US1] Write `ui/src/features/run/run.test.tsx`: start form, angle pick, plan and script editor, theme and voice choice, approve, video player, step metrics, rating
+- [X] T046 [P] [US1] Write `tests/integration/test_article_ingest.py`: Markdown and plain text stored byte for byte; empty and over 50,000 characters refused (FR-001)
+- [X] T047 [P] [US1] Write `tests/integration/test_upstream_graph.py`: 2-3 angles then a persisted pause; pick or edit resumes; plan has per-line diagram change, appears, leaves, carries over, colour roles, readout; one critique with no planner history; approval pause; instruction-like text in the article reaches the model only as delimited data (FR-002, FR-004, FR-005, FR-006, FR-041)
+- [X] T048 [P] [US1] Write `tests/integration/test_pause_decisions.py`: stale `input_hash` or second different decision gives 409; same decision repeated returns the first result; resuming a node does not call the fake model again
+- [X] T049 [P] [US1] Write `tests/integration/test_versions.py`: an edited plan creates a new `plan_version` with parent; narration and timings are frozen and earlier versions stay readable (FR-007, FR-008)
+- [X] T050 [P] [US1] Write `tests/integration/test_api_runs.py` for start, inspect, decisions, rating 1-5 only on delivered branches, artifact download with `nosniff`, and the event stream (contracts/api.md) (FR-012, FR-013)
+- [X] T051 [P] [US1] Write `renderer/test/engine.test.mjs`: the fixed scene renders 1080x1920 frames at 30 fps from one seekable time value, and the MP4 has H.264, AAC, yuv420p, BT.709 limited range
+- [X] T052 [P] [US1] Write `tests/integration/test_e2e_mock.py`: mock article to delivered MP4 through both pauses with per-step metrics, and a run started by one client is approved and inspected by another (FR-011, FR-046)
+- [X] T053 [P] [US1] Write `ui/src/features/run/run.test.tsx`: start form, angle pick, plan and script editor, theme and voice choice, approve, video player, step metrics, rating
 
 ### Implementation for User Story 1
 
-- [ ] T054 [P] [US1] Write versioned prompts in `prompts/angle/`, `prompts/planner/`, `prompts/critic/` (article text delimited as data, never instructions) and a loader recording prompt versions in `src/agentflorence/agents/prompts.py`
-- [ ] T055 [US1] Implement `src/agentflorence/agents/angle.py` with a validated output schema
-- [ ] T056 [US1] Implement `src/agentflorence/agents/planner.py` (65-100 words; applies critic findings once) and `src/agentflorence/agents/critic.py` (fresh context)
-- [ ] T057 [US1] Implement upstream nodes `ingest`, `angles`, `plan`, `critique`, `narration` in `src/agentflorence/workflow/nodes/` and pause nodes with no paid work in `src/agentflorence/workflow/interrupts.py`
-- [ ] T058 [US1] Implement plan versions, approval records, word-count warning and narration freeze in `src/agentflorence/storage/versions.py`
-- [ ] T059 [P] [US1] Port the engine from `reference/short-video-pipeline/assets/template/src/` to `renderer/engine/` (single clock, fixed captions, theme tokens, base components, `Scene({time,cues,theme})`, cues from `cues.json`) with a fixed trusted scene in `renderer/engine/fixture/`
-- [ ] T060 [US1] Implement the Vite programmatic build (no dev server) and PNG-to-ffmpeg export with the settings of `reference/short-video-pipeline/assets/template/scripts/render.mjs` in `renderer/render.mjs`
-- [ ] T061 [US1] Implement `PUT /blobs`, `POST /jobs`, `GET /jobs/{id}`, `GET /blobs` with hash checks and one job at a time in `renderer/server.mjs` (contracts/renderer.md)
-- [ ] T062 [US1] Implement `src/agentflorence/workflow/renderer_client.py` and production nodes `render` and `deliver` in `src/agentflorence/workflow/nodes/`, saving a `video` row and provenance (model ids, parameters, prompt, theme, engine, price versions) (FR-011, FR-035)
-- [ ] T063 [US1] Implement service functions and routes for config schema, themes, runs, pauses, rating, artifacts in `src/agentflorence/api/service.py` and `src/agentflorence/api/routes/`
-- [ ] T064 [P] [US1] Implement server-sent events with `Last-Event-ID` resume in `src/agentflorence/api/routes/events.py` (FR-047)
-- [ ] T065 [US1] Add `config_schema`, `themes`, `start`, `inspect`, `pick`, `approve`, `rate`, `artifact`, `wait_for` to `src/agentflorence/api/client.py` (FR-024)
-- [ ] T066 [US1] Implement run start, pauses, player, metrics and rating screens in `ui/src/features/run/`
-- [ ] T067 [P] [US1] Create `notebooks/01_run_and_compare.ipynb` with configuration, client calls and display only for the whole story
-- [ ] T068 [US1] Add `e2e-mock` and `e2e-parity` targets to `Makefile`, document mock start in `README.md`, run `make test lint e2e-mock e2e-parity`, commit
+- [X] T054 [P] [US1] Write versioned prompts in `prompts/angle/`, `prompts/planner/`, `prompts/critic/` (article text delimited as data, never instructions) and a loader recording prompt versions in `src/agentflorence/agents/prompts.py`
+- [X] T055 [US1] Implement `src/agentflorence/agents/angle.py` with a validated output schema
+- [X] T056 [US1] Implement `src/agentflorence/agents/planner.py` (65-100 words; applies critic findings once) and `src/agentflorence/agents/critic.py` (fresh context)
+- [X] T057 [US1] Implement upstream nodes `ingest`, `angles`, `plan`, `critique`, `narration` in `src/agentflorence/workflow/nodes/` and pause nodes with no paid work in `src/agentflorence/workflow/interrupts.py`
+- [X] T058 [US1] Implement plan versions, approval records, word-count warning and narration freeze in `src/agentflorence/storage/versions.py`
+- [X] T059 [P] [US1] Port the engine from `reference/short-video-pipeline/assets/template/src/` to `renderer/engine/` (single clock, fixed captions, theme tokens, base components, `Scene({time,cues,theme})`, cues from `cues.json`) with a fixed trusted scene in `renderer/engine/fixture/`
+- [X] T060 [US1] Implement the Vite programmatic build (no dev server) and PNG-to-ffmpeg export with the settings of `reference/short-video-pipeline/assets/template/scripts/render.mjs` in `renderer/render.mjs`
+- [X] T061 [US1] Implement `PUT /blobs`, `POST /jobs`, `GET /jobs/{id}`, `GET /blobs` with hash checks and one job at a time in `renderer/server.mjs` (contracts/renderer.md)
+- [X] T062 [US1] Implement `src/agentflorence/workflow/renderer_client.py` and production nodes `render` and `deliver` in `src/agentflorence/workflow/nodes/`, saving a `video` row and provenance (model ids, parameters, prompt, theme, engine, price versions) (FR-011, FR-035)
+- [X] T063 [US1] Implement service functions and routes for config schema, themes, runs, pauses, rating, artifacts in `src/agentflorence/api/service.py` and `src/agentflorence/api/routes/`
+- [X] T064 [P] [US1] Implement server-sent events with `Last-Event-ID` resume in `src/agentflorence/api/routes/events.py` (FR-047)
+- [X] T065 [US1] Add `config_schema`, `themes`, `start`, `inspect`, `pick`, `approve`, `rate`, `artifact`, `wait_for` to `src/agentflorence/api/client.py` (FR-024)
+- [X] T066 [US1] Implement run start, pauses, player, metrics and rating screens in `ui/src/features/run/`
+- [X] T067 [P] [US1] Create `notebooks/01_run_and_compare.ipynb` with configuration, client calls and display only for the whole story
+- [X] T068 [US1] Add `e2e-mock` and `e2e-parity` targets to `Makefile`, document mock start in `README.md`, run `make test lint e2e-mock e2e-parity`, commit
 
 **Checkpoint**: a mock video is produced and rated from either client.
 
