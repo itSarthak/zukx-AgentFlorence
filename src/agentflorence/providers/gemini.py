@@ -221,7 +221,11 @@ class GeminiLLM:
         except errors.APIError as error:
             reason = vendor_reason(error.message, self._key)
             # https://ai.google.dev/gemini-api/docs/billing: 4xx and 5xx replies are not billed.
-            raise request_error(_ADAPTER, error.code, reason, free_errors=True) from None
+            # A day's quota does not come back within a run, unlike a per-minute one.
+            exhausted = error.code == 429 and "per day" in str(error.message).lower()
+            raise request_error(
+                _ADAPTER, error.code, reason, free_errors=True, exhausted=exhausted
+            ) from None
         except (httpx2.RequestError, ValueError):
             raise request_error(_ADAPTER) from None
 

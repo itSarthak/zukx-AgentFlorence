@@ -124,3 +124,16 @@ async def test_an_error_reply_from_google_is_not_billed(status: int, again: bool
     error = raised.value
     # Google does not charge for 4xx or 5xx replies, so the outcome is known and safe to retry.
     assert (error.billing, error.outcome_unknown, error.retryable) == ("not_billed", False, again)
+
+
+@pytest.mark.parametrize(("period", "again"), [("day", False), ("minute", True)])
+async def test_a_used_up_daily_limit_is_not_retried(period: str, again: bool) -> None:
+    case = make_case(
+        "gemini",
+        error_status=429,
+        error_message=f"Generate content requests per {period} limit exceeded on Free Tier.",
+    )
+    with pytest.raises(ProviderError) as raised:
+        await case.adapter.generate(make(case.model))
+    # Waiting cannot bring back a day's quota, and each refused request still counts against it.
+    assert raised.value.retryable is again
