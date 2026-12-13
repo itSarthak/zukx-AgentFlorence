@@ -27,6 +27,10 @@ depends on old behaviour.
 | UI: react, @mantine/core, lucide-react, vite | 19.3.1, 9.9.1, 1.91.0, 8.4.2 | Mantine 9 requires React 19.2 or later |
 | TypeScript | 6.0.3 | 7.0.2 is current; tool support for 7 is unverified, so revisit in Phase 0 |
 
+**Re-checked during setup**: every Python and npm pin above still matches its registry, so none
+changed. Image digests are recorded in `docker-compose.yml`, `docker/` and `renderer/Dockerfile`. The
+host uv was left at 0.10.7 (it reads the lock file); images use 0.13.15.
+
 ## 2. Search service
 
 **Decision**: Tavily, basic search.
