@@ -34,27 +34,49 @@ class FakeRenderer:
 
     jobs: list[dict[str, Any]] = field(default_factory=list)
     blobs: dict[str, bytes] = field(default_factory=dict)
-    reports: list[dict[str, Any]] = field(default_factory=list)
-    fail_times: int = 0
+    fail_video: bool = False
 
     def upload(self, data: bytes) -> str:
         digest = hashlib.sha256(data).hexdigest()
         self.blobs[digest] = data
         return digest
 
+    def _scene_gates(self, manifest: dict[str, Any]) -> list[dict[str, Any]]:
+        """Stands in for the real gates: two sources the fake writers use are known to be bad."""
+        source = "".join(self.blobs[d].decode() for d in manifest.get("scene", {}).values())
+        bad_import = "node:fs" in source
+        overflow = "far too wide" in source
+        return [
+            {
+                "gate": "imports",
+                "passed": not bad_import,
+                "detail": {"problems": [{"message": "node:fs is not allowed"}] * bad_import},
+            },
+            {
+                "gate": "layout",
+                "passed": not overflow,
+                "detail": {"problems": [{"message": "text is outside x 80-1000"}] * overflow},
+            },
+        ]
+
     def run_job(self, manifest: dict[str, Any], deadline_s: float) -> dict[str, Any]:
         self.jobs.append(manifest)
         outputs: dict[str, Any] = {}
-        if manifest["kind"] == "video":
-            outputs["video"] = self.upload(b"mp4:" + str(len(self.jobs)).encode())
+        gates = self._scene_gates(manifest)
         if manifest["kind"] == "stills":
-            outputs["stills"] = [self.upload(b"png-bytes")]
-        default = {"passed": True, "gates": [{"gate": "stand-in", "passed": True, "detail": {}}]}
-        report = self.reports.pop(0) if self.reports else default
+            outputs["stills"] = [self.upload(b"png-bytes")] * len(manifest["stills"])
+        if manifest["kind"] == "check" and not all(g["passed"] for g in gates):
+            outputs["stills"] = [self.upload(b"failing-frame")]
+        if manifest["kind"] == "video":
+            passed = not self.fail_video
+            problems = [{"message": "loudness is -30 LUFS"}] * self.fail_video
+            gates.append({"gate": "video", "passed": passed, "detail": {"problems": problems}})
+            if passed:
+                outputs["video"] = self.upload(b"mp4:" + str(len(self.jobs)).encode())
         return {
             "status": "done",
             "artifacts": outputs,
-            "report": report,
+            "report": {"passed": all(g["passed"] for g in gates), "gates": gates},
             "engine_digest": "stand-in",
             "timings": {},
         }

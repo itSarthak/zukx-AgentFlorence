@@ -71,6 +71,14 @@ export type Pause = {
     voice?: Voice;
   };
 };
+export type Gate = { gate: string; step: string; passed: boolean; problems: string[]; frame: string | null };
+export type Finding = {
+  round: number;
+  severity: "major" | "minor";
+  text: string;
+  frame: number | null;
+  resolved: boolean;
+};
 export type Branch = {
   id: string;
   kind: string;
@@ -84,6 +92,8 @@ export type Branch = {
   video: { hash: string } | null;
   steps: Step[];
   totals: Metrics;
+  gates: Gate[];
+  findings: Finding[];
 };
 export type Run = { id: string; title: string; status: string; mode: string; branches: Branch[] };
 export type RunRow = { id: string; title: string; status: string; created_at: string };

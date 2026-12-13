@@ -1,10 +1,14 @@
 """Each test gets its own database, copied from one migrated template."""
 
 import os
+import socket
+import subprocess
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -12,7 +16,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from agentflorence.storage.artifacts import FileArtifactStore
 from agentflorence.storage.db import make_engine, make_sessions, migrate
-from tests.support.harness import Harness, build_harness
+from agentflorence.workflow.renderer_client import HttpRenderer
+from tests.support.harness import ROOT, Harness, build_harness
 
 ADMIN_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -65,5 +70,35 @@ def artifacts(sessions: sessionmaker[Session], tmp_path: Path) -> FileArtifactSt
 @pytest.fixture
 def app(database_url: str, tmp_path: Path) -> Iterator[Harness]:
     harness = build_harness(database_url, tmp_path)
+    yield harness
+    harness.services.close()
+
+
+@pytest.fixture(scope="module")
+def renderer_url() -> Iterator[str]:
+    """The real renderer service on a free loopback port."""
+    with socket.socket() as handle:
+        handle.bind(("127.0.0.1", 0))
+        port = int(handle.getsockname()[1])
+    process = subprocess.Popen(
+        ["node", "server.mjs"],
+        cwd=ROOT / "renderer",
+        env={"PATH": os.environ["PATH"], "HOME": str(Path.home()), "PORT": str(port)},
+    )
+    url = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        try:
+            httpx.get(f"{url}/health", timeout=1)
+            break
+        except httpx.HTTPError:
+            time.sleep(0.2)
+    yield url
+    process.terminate()
+    process.wait(timeout=10)
+
+
+@pytest.fixture
+def real(database_url: str, tmp_path: Path, renderer_url: str) -> Iterator[Harness]:
+    harness = build_harness(database_url, tmp_path, renderer=HttpRenderer(renderer_url))
     yield harness
     harness.services.close()

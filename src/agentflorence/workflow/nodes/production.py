@@ -2,20 +2,36 @@
 
 import json
 import math
+from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
+from agentflorence.agents import reviewer
+from agentflorence.agents.prompts import data_block
+from agentflorence.agents.reviewer import Note
+from agentflorence.agents.scene_writer import (
+    TOOLS,
+    Checked,
+    Scene,
+    SceneRejectedError,
+    write_scene,
+)
+from agentflorence.agents.theme_context import checklist, writer_context
 from agentflorence.core.errors import AgentFlorenceError
 from agentflorence.core.money import Money
-from agentflorence.core.plan import canonical_json
+from agentflorence.core.numbers import numbers_in
+from agentflorence.core.plan import Plan, canonical_json
+from agentflorence.core.run_config import StepName
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall
 from agentflorence.observability.spans import Span
+from agentflorence.providers.base import GenerationResult, Message, TextPart
 from agentflorence.storage import models
 from agentflorence.storage.versions import frozen_narration
-from agentflorence.workflow.context import BranchContext, load_branch, version_of
+from agentflorence.workflow.context import BranchContext, StepLLM, load_branch, version_of
 from agentflorence.workflow.services import Services
 from agentflorence.workflow.state import RunState
 
@@ -86,7 +102,7 @@ def render_job(
             kind="render",
             provider="renderer",
             model="renderer",
-            request=canonical_json(manifest),
+            request=json.dumps(manifest).encode(),
             quote=Money(Decimal(0)),
             repeatable=True,
         ),
@@ -96,33 +112,333 @@ def render_job(
     return result
 
 
+def _record_gates(
+    services: Services,
+    attempt_id: str,
+    report: dict[str, Any],
+    artifact_hash: str,
+    stills: list[str],
+) -> None:
+    with services.sessions.begin() as session:
+        for gate in report.get("gates", []):
+            detail = dict(gate.get("detail", {}))
+            if stills and gate["gate"] == "layout" and not gate["passed"]:
+                detail["frame_artifact"] = stills[0]
+            session.add(
+                models.GateResult(
+                    attempt_id=attempt_id,
+                    gate=gate["gate"],
+                    policy_version=str(report.get("policy_version", "1")),
+                    passed=gate["passed"],
+                    detail=detail,
+                    artifact_hash=artifact_hash,
+                )
+            )
+
+
+def _problems(report: dict[str, Any], errors: list[str]) -> list[str]:
+    found = [
+        f"{gate['gate']}: {problem.get('message', problem)}"
+        + (f" (line {problem['line']} of {problem['file']})" if problem.get("file") else "")
+        + (f" (frame {problem['frame']})" if "frame" in problem else "")
+        for gate in report.get("gates", [])
+        if not gate["passed"]
+        for problem in gate.get("detail", {}).get("problems", [])
+    ]
+    return found or errors
+
+
+class RendererTools:
+    """The writer's tools. Every job is journaled and every verdict stored."""
+
+    def __init__(
+        self,
+        services: Services,
+        branch: BranchContext,
+        span: Span,
+        narration: models.Narration,
+        allowed_numbers: list[str],
+        offset: int,
+    ) -> None:
+        self.services = services
+        self.branch = branch
+        self.span = span
+        self.narration = narration
+        self.allowed_numbers = allowed_numbers
+        self.offset = offset
+        self.operation = 0
+
+    def manifest(self, kind: str, scene: Scene) -> tuple[dict[str, Any], list[str], str]:
+        hashes = {
+            name: self.services.artifacts.put(source.encode(), "text/javascript")
+            for name, source in scene.files.items()
+        }
+        duration = float(self.narration.duration_s)
+        manifest = {
+            "kind": kind,
+            "scene": hashes,
+            "cues": scene.cues,
+            "timings": self.narration.timings_hash,
+            "theme": self.branch.config.theme,
+            "fps": FPS,
+            "frames": math.ceil(duration * FPS),
+            "allowed_numbers": self.allowed_numbers,
+        }
+        # Cue order is meaningful, so the stored bundle keeps the writer's order.
+        bundle = json.dumps({"files": scene.files, "cues": scene.cues}).encode()
+        scene_hash = self.services.artifacts.put(bundle, "text/plain")
+        return manifest, [self.narration.timings_hash, *hashes.values()], scene_hash
+
+    def _job(self, manifest: dict[str, Any], inputs: list[str], turn: int) -> dict[str, Any]:
+        self.operation += 1
+        return render_job(
+            self.services,
+            self.branch,
+            self.span,
+            manifest,
+            inputs,
+            turn=self.offset + turn,
+            operation=self.operation,
+        )
+
+    def check(self, scene: Scene, turn: int) -> Checked:
+        manifest, inputs, scene_hash = self.manifest("check", scene)
+        result = self._job(manifest, inputs, turn)
+        stills = result["artifacts"].get("stills", [])
+        report = result["report"]
+        _record_gates(self.services, self.span.attempt_id, report, scene_hash, stills)
+        passed = result["status"] == "done" and report["passed"]
+        return Checked(
+            passed=passed,
+            problems=[] if passed else _problems(report, result["errors"]),
+            frame=self.services.artifacts.get(stills[0]) if stills else None,
+        )
+
+    def stills(self, scene: Scene, times: list[float], turn: int) -> list[bytes]:
+        manifest, inputs, _ = self.manifest("stills", scene)
+        result = self._job({**manifest, "stills": times}, inputs, turn)
+        return [self.services.artifacts.get(d) for d in result["artifacts"].get("stills", [])]
+
+
+@dataclass(frozen=True)
+class Material:
+    """The frozen inputs every writer and reviewer call for this branch works from."""
+
+    narration: models.Narration
+    plan: Plan
+    words: str
+    numbers: list[str]
+    theme: str
+
+
+def material(services: Services, branch: BranchContext) -> Material:
+    narration = narration_of(services, branch)
+    with services.sessions() as session:
+        version = session.get_one(models.PlanVersion, narration.plan_version_id)
+    plan = Plan.model_validate_json(services.artifacts.get(version.artifact_hash))
+    timings = json.loads(services.artifacts.get(narration.timings_hash))
+    words = "\n".join(
+        f"{i}: {w['text']} ({w['start']:.2f} s)" for i, w in enumerate(timings["words"])
+    )
+    spoken = " ".join(
+        " ".join([line.text, line.readout, line.diagram_change, line.appears])
+        for line in plan.lines
+    )
+    return Material(
+        narration=narration,
+        plan=plan,
+        words=words,
+        numbers=sorted(set(numbers_in(spoken))),
+        theme=writer_context(Path(services.settings.themes_dir), branch.config.theme),
+    )
+
+
+def _write(
+    services: Services,
+    branch: BranchContext,
+    span: Span,
+    source: Material,
+    opening: str,
+    *,
+    key: str,
+    retries: int,
+    offset: int,
+) -> Scene:
+    prompt = services.prompts.load("scene_writer", branch.config.prompts.get(StepName.scene_writer))
+    llm = StepLLM(
+        services, branch, span, role=StepName.scene_writer, input_version=version_of(key, opening)
+    )
+    tools = RendererTools(services, branch, span, source.narration, source.numbers, offset)
+    images = services.registry.entry(branch.model).capabilities.image_input
+
+    def turn_of(history: list[Message], turn: int) -> GenerationResult:
+        llm.operation = 0
+        return llm.generate(prompt.system, history, tools=TOOLS, turn=turn)
+
+    return write_scene(
+        turn_of,
+        tools,
+        Message(role="user", content=[TextPart(text=opening)]),
+        retries=retries,
+        max_turns=branch.config.limits.max_turns,
+        images=images,
+    )
+
+
+def _store_scene(services: Services, scene: Scene) -> str:
+    bundle = json.dumps({"files": scene.files, "cues": scene.cues}).encode()
+    return services.artifacts.put(bundle, "text/plain")
+
+
+def _load_scene(services: Services, digest: str) -> Scene:
+    bundle = json.loads(services.artifacts.get(digest))
+    return Scene(bundle["files"], bundle["cues"])
+
+
 def scene(services: Services, state: RunState) -> dict[str, Any]:
-    return {}
+    branch = load_branch(services, state["branch_id"])
+    source = material(services, branch)
+    prompt = services.prompts.load("scene_writer", branch.config.prompts.get(StepName.scene_writer))
+    opening = prompt.user(
+        duration=f"{float(source.narration.duration_s):.1f}",
+        words=source.words,
+        plan=data_block("plan", canonical_json(source.plan).decode()),
+        theme=source.theme,
+    )
+    limit = branch.config.limits.gate_retries
+    with services.spans.attempt(branch.branch_id, "scene") as span:
+        # The retries, then one fresh attempt with a clean history, then failure (FR-015).
+        for number, retries in ((1, limit), (2, 0)):
+            try:
+                written = _write(
+                    services,
+                    branch,
+                    span,
+                    source,
+                    opening,
+                    key=f"attempt-{number}",
+                    retries=retries,
+                    offset=number * 1000,
+                )
+                return {"scene_hash": _store_scene(services, written)}
+            except SceneRejectedError as error:
+                reason = error.message
+        raise AgentFlorenceError(
+            f"gates still failing after {limit} retries and one fresh attempt: {reason}"
+        )
+
+
+def _review_times(duration: float, cues: dict[str, dict[str, float]]) -> list[float]:
+    spread = [round(duration * (i + 0.5) / 6, 2) for i in range(6)]
+    return spread[: max(0, 6 - min(len(cues), 2))] + [round(duration - 0.1, 2)] * bool(cues)
+
+
+def _save_findings(
+    services: Services, branch_id: str, attempt_id: str, number: int, notes: list[Note]
+) -> None:
+    with services.sessions.begin() as session:
+        # A replay after a restart must not list the same round twice.
+        earlier = (
+            select(models.ReviewFinding.id)
+            .join(models.Attempt, models.Attempt.id == models.ReviewFinding.attempt_id)
+            .where(models.Attempt.branch_id == branch_id, models.ReviewFinding.round == number)
+        )
+        session.execute(delete(models.ReviewFinding).where(models.ReviewFinding.id.in_(earlier)))
+        for note in notes:
+            session.add(
+                models.ReviewFinding(
+                    attempt_id=attempt_id,
+                    round=number,
+                    severity=note.severity,
+                    text=note.text,
+                    frame=note.frame,
+                )
+            )
 
 
 def review(services: Services, state: RunState) -> dict[str, Any]:
-    return {}
+    branch = load_branch(services, state["branch_id"])
+    source = material(services, branch)
+    prompt = services.prompts.load("reviewer", branch.config.prompts.get(StepName.reviewer))
+    writer = services.prompts.load("scene_writer", branch.config.prompts.get(StepName.scene_writer))
+    checklist_text = checklist(Path(services.settings.themes_dir), branch.config.theme)
+    rounds = branch.config.limits.review_rounds
+    current = _load_scene(services, state["scene_hash"])
+    scene_hash = state["scene_hash"]
+    with services.spans.attempt(branch.branch_id, "review") as span:
+        for number in range(1, rounds + 2):
+            tools = RendererTools(
+                services, branch, span, source.narration, source.numbers, number * 100
+            )
+            times = _review_times(float(source.narration.duration_s), current.cues)
+            frames = list(zip(times, tools.stills(current, times, 0), strict=False))
+            llm = StepLLM(
+                services,
+                branch,
+                span,
+                role=StepName.reviewer,
+                model=services.registry.reviewer,
+                input_version=version_of(scene_hash, number),
+            )
+            notes = reviewer.review(
+                llm.generate, prompt, plan=source.plan, checklist=checklist_text, frames=frames
+            )
+            _save_findings(services, branch.branch_id, span.attempt_id, number, notes)
+            if not notes or number > rounds:
+                break
+            opening = writer.user(
+                "fix",
+                duration=f"{float(source.narration.duration_s):.1f}",
+                words=source.words,
+                plan=data_block("plan", canonical_json(source.plan).decode()),
+                findings=data_block("findings", "\n".join(n.text for n in notes)),
+                files=data_block(
+                    "files",
+                    "\n\n".join(f"// {name}\n{code}" for name, code in current.files.items()),
+                ),
+                theme=source.theme,
+            )
+            try:
+                current = _write(
+                    services,
+                    branch,
+                    span,
+                    source,
+                    opening,
+                    key=f"fix-{number}",
+                    retries=branch.config.limits.gate_retries,
+                    offset=5000 + number * 1000,
+                )
+            except SceneRejectedError:
+                break  # keep the last scene that passed; the findings stay open
+            scene_hash = _store_scene(services, current)
+            with services.sessions.begin() as session:
+                for row in session.scalars(
+                    select(models.ReviewFinding).where(
+                        models.ReviewFinding.attempt_id == span.attempt_id,
+                        models.ReviewFinding.round == number,
+                    )
+                ):
+                    row.resolved = True
+    return {"scene_hash": scene_hash}
 
 
 def render(services: Services, state: RunState) -> dict[str, Any]:
     branch = load_branch(services, state["branch_id"])
-    narration = narration_of(services, branch)
-    duration = json.loads(services.artifacts.get(narration.timings_hash))["duration"]
-    manifest = {
-        "kind": "video",
-        "fixture": True,
-        "timings": narration.timings_hash,
-        "audio": narration.audio_hash,
-        "theme": branch.config.theme,
-        "fps": FPS,
-        "frames": math.ceil(duration * FPS),
-    }
+    source = material(services, branch)
+    current = _load_scene(services, state["scene_hash"])
     with services.spans.attempt(branch.branch_id, "render") as span:
+        tools = RendererTools(services, branch, span, source.narration, source.numbers, 0)
+        manifest, inputs, scene_hash = tools.manifest("video", current)
+        manifest["audio"] = source.narration.audio_hash
         result = render_job(
-            services, branch, span, manifest, [narration.timings_hash, narration.audio_hash]
+            services, branch, span, manifest, [*inputs, source.narration.audio_hash]
         )
-        if result["status"] != "done" or "video" not in result["artifacts"]:
-            raise AgentFlorenceError(f"render failed: {'; '.join(result['errors'])[:500]}")
+        report = result["report"]
+        _record_gates(services, span.attempt_id, report, scene_hash, [])
+        if result["status"] != "done" or not report["passed"] or "video" not in result["artifacts"]:
+            reasons = "; ".join(_problems(report, result["errors"]))[:800]
+            raise AgentFlorenceError(f"the video was not delivered: {reasons}")
     return {
         "video_hash": result["artifacts"]["video"],
         "engine_digest": result["engine_digest"] or "",

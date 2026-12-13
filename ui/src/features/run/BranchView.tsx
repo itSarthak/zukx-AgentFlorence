@@ -3,6 +3,7 @@ import { Alert, Badge, Card, Group, Stack, Text } from "@mantine/core";
 import type { Branch } from "../../api/client";
 import { AnglePick } from "./AnglePick";
 import { Approval } from "./Approval";
+import { Checks } from "./Checks";
 import { Delivered } from "./Delivered";
 import { Metrics } from "./Metrics";
 
@@ -21,6 +22,7 @@ export function BranchView({ branch, onDone }: { branch: Branch; onDone: () => u
         {pause?.kind === "angle" && <AnglePick key={pause.id} pause={pause} onDone={onDone} />}
         {pause?.kind === "approval" && <Approval key={pause.id} pause={pause} onDone={onDone} />}
         <Delivered branch={branch} onDone={onDone} />
+        <Checks branch={branch} />
         {branch.steps.length > 0 && <Metrics branch={branch} />}
       </Stack>
     </Card>

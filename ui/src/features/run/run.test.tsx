@@ -139,4 +139,27 @@ describe("run screens", () => {
     open();
     expect(await screen.findByText(/gates still failing: layout/)).toBeTruthy();
   });
+
+  it("shows gate results, the failing frame and unresolved findings", async () => {
+    current = run(
+      branch({
+        status: "delivered",
+        video: { hash: "abc" },
+        gates: [
+          { gate: "layout", step: "scene", passed: false, problems: ["text is outside x 80-1000"], frame: "f1" },
+          { gate: "layout", step: "scene", passed: true, problems: [], frame: null },
+        ],
+        findings: [
+          { round: 1, severity: "major", text: "the diagram is crowded", frame: 30, resolved: false },
+          { round: 1, severity: "minor", text: "fixed already", frame: null, resolved: true },
+        ],
+      }),
+    );
+    open();
+    expect(await screen.findByText(/text is outside x 80-1000/)).toBeTruthy();
+    expect(screen.getByAltText("Frame that failed the layout gate").getAttribute("src")).toBe("/api/artifacts/f1");
+    expect(screen.getByText(/the diagram is crowded/)).toBeTruthy();
+    expect(screen.queryByText(/fixed already/)).toBeNull();
+    expect(screen.getByText("layout: passed")).toBeTruthy();
+  });
 });

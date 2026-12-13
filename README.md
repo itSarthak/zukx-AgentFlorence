@@ -47,6 +47,8 @@ make test         # unit, contract and integration tests; sockets blocked, no ke
 make lint         # ruff, mypy, import rules, UI and renderer checks
 make e2e-mock     # a mock article to a real MP4
 make e2e-parity   # the notebook and web clients see identical figures
+make e2e-gates    # the real gates block a bad scene and the fixed one is delivered
+make isolation    # starts the stack; the renderer reaches no network, database or secret
 ```
 
 `make test` starts a throwaway Postgres container on 127.0.0.1:55432.

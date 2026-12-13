@@ -1,52 +1,14 @@
 """A mock article becomes a real MP4 through the real renderer, both pauses and both clients."""
 
 import json
-import socket
 import subprocess
-import time
-from collections.abc import Iterator
 from pathlib import Path
 
-import httpx
 import pytest
 
-from agentflorence.workflow.renderer_client import HttpRenderer
-from tests.support.harness import ROOT, Harness, build_harness
+from tests.support.harness import Harness
 
 pytestmark = [pytest.mark.integration, pytest.mark.e2e]
-
-
-def free_port() -> int:
-    with socket.socket() as handle:
-        handle.bind(("127.0.0.1", 0))
-        return int(handle.getsockname()[1])
-
-
-@pytest.fixture(scope="module")
-def renderer_url() -> Iterator[str]:
-    port = free_port()
-    process = subprocess.Popen(
-        ["node", "server.mjs"],
-        cwd=ROOT / "renderer",
-        env={"PATH": __import__("os").environ["PATH"], "HOME": str(Path.home()), "PORT": str(port)},
-    )
-    url = f"http://127.0.0.1:{port}"
-    for _ in range(100):
-        try:
-            httpx.get(f"{url}/health", timeout=1)
-            break
-        except httpx.HTTPError:
-            time.sleep(0.2)
-    yield url
-    process.terminate()
-    process.wait(timeout=10)
-
-
-@pytest.fixture
-def real(database_url: str, tmp_path: Path, renderer_url: str) -> Iterator[Harness]:
-    harness = build_harness(database_url, tmp_path, renderer=HttpRenderer(renderer_url))
-    yield harness
-    harness.services.close()
 
 
 def test_mock_article_to_mp4(real: Harness, tmp_path: Path) -> None:

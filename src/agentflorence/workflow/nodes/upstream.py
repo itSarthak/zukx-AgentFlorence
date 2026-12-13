@@ -5,8 +5,15 @@ import json
 from typing import Any
 
 from agentflorence.agents import angle, critic, planner
-from agentflorence.audio.base import SpeechRequest, Transcript, speech_usage, transcript_usage
+from agentflorence.audio.base import (
+    SpeechRequest,
+    Transcript,
+    Word,
+    speech_usage,
+    transcript_usage,
+)
 from agentflorence.audio.fake import wav_seconds
+from agentflorence.audio.verify import GateOutcome, check_duration, check_transcript
 from agentflorence.core.plan import Critique, Plan, canonical_json
 from agentflorence.core.run_config import StepName, VoiceSettings
 from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall
@@ -203,6 +210,24 @@ def transcribe(
     return Transcript.model_validate_json(response)
 
 
+def record_gates(
+    services: Services, attempt_id: str, outcomes: list[GateOutcome], artifact_hash: str
+) -> None:
+    with services.sessions.begin() as session:
+        for outcome in outcomes:
+            problems = [{"message": outcome.reason}] if outcome.reason else []
+            session.add(
+                models.GateResult(
+                    attempt_id=attempt_id,
+                    gate=outcome.gate,
+                    policy_version="1",
+                    passed=outcome.passed,
+                    detail={**outcome.detail, "problems": problems},
+                    artifact_hash=artifact_hash,
+                )
+            )
+
+
 def narration(services: Services, state: RunState) -> dict[str, Any]:
     branch = load_branch(services, state["branch_id"])
     voice = _voice(branch, state)
@@ -220,12 +245,17 @@ def narration(services: Services, state: RunState) -> dict[str, Any]:
         )
         speech = synthesize(services, branch, keyed, voice, script)
         audio_hash = services.artifacts.put(base64.b64decode(speech["wav"]), "audio/wav")
-        transcript = transcribe(services, branch, keyed, voice, audio_hash)
         duration = wav_seconds(services.artifacts.get(audio_hash))
-        timings = {
-            "duration": duration,
-            "words": [w.model_dump() for w in transcript.words],
-        }
+        outcomes = [check_duration(duration)]
+        words: list[Word] = []
+        # Duration first: transcription is paid, and a take of the wrong length is rejected anyway.
+        if outcomes[0].passed:
+            transcript = transcribe(services, branch, keyed, voice, audio_hash)
+            words = transcript.words
+            outcomes.append(check_transcript(script, transcript.text))
+        record_gates(services, span.attempt_id, outcomes, audio_hash)
+        rejection = next((o.reason for o in outcomes if not o.passed), "")
+        timings = {"duration": duration, "words": [w.model_dump() for w in words]}
         timings_hash = services.artifacts.put(canonical_json(timings), "application/json")
         with services.sessions.begin() as session:
             row = add_narration(
@@ -237,6 +267,9 @@ def narration(services: Services, state: RunState) -> dict[str, Any]:
                 timings_hash=timings_hash,
                 voice=voice.model_dump(mode="json"),
                 duration_s=duration,
-                status="frozen",
+                status="rejected" if rejection else "frozen",
+                reason=rejection or None,
             )
-    return {"narration_id": row.id}
+    if rejection:
+        return {"rejection": f"narration rejected: {rejection}", "narration_id": ""}
+    return {"narration_id": row.id, "rejection": ""}

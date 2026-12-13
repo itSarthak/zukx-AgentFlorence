@@ -252,9 +252,49 @@ def _branch_view(
         if narration
         else None,
         "video": {"hash": video.artifact_hash, "provenance": video.provenance} if video else None,
+        "gates": _gates(session, branch.id),
+        "findings": _findings(session, branch.id),
         "steps": steps,
         "totals": totals,
     }
+
+
+def _gates(session: Session, branch_id: str) -> list[dict[str, Any]]:
+    rows = session.execute(
+        select(models.GateResult, models.Attempt.step)
+        .join(models.Attempt, models.Attempt.id == models.GateResult.attempt_id)
+        .where(models.Attempt.branch_id == branch_id)
+        .order_by(models.GateResult.created_at, models.GateResult.gate)
+    )
+    return [
+        {
+            "gate": row.gate,
+            "step": step,
+            "passed": row.passed,
+            "problems": [p.get("message", str(p)) for p in row.detail.get("problems", [])],
+            "frame": row.detail.get("frame_artifact"),
+        }
+        for row, step in rows
+    ]
+
+
+def _findings(session: Session, branch_id: str) -> list[dict[str, Any]]:
+    rows = session.scalars(
+        select(models.ReviewFinding)
+        .join(models.Attempt, models.Attempt.id == models.ReviewFinding.attempt_id)
+        .where(models.Attempt.branch_id == branch_id)
+        .order_by(models.ReviewFinding.round, models.ReviewFinding.id)
+    )
+    return [
+        {
+            "round": f.round,
+            "severity": f.severity,
+            "text": f.text,
+            "frame": f.frame,
+            "resolved": f.resolved,
+        }
+        for f in rows
+    ]
 
 
 def inspect(deps: ApiDeps, run_id: str) -> dict[str, Any]:

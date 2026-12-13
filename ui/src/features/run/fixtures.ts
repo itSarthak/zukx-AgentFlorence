@@ -33,6 +33,8 @@ export function branch(over: Partial<Branch> = {}): Branch {
     rating_note: null,
     pauses: [],
     video: null,
+    gates: [],
+    findings: [],
     steps: [{ step: "angles", status: "succeeded", attempts: 1, latency_ms: 1200, ...metrics("0.002") }],
     totals: { latency_ms: 1200, ...metrics("0.002") },
     ...over,

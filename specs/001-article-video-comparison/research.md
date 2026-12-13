@@ -156,8 +156,16 @@ variety that choosing agent-written code was meant to give.
 
 | Item | Phase |
 |---|---|
-| Render time and memory on Linux arm64 | 2 |
-| Whether Chrome's sandbox runs under the container's seccomp profile | 2 |
 | Sarvam transcription price applies to `saaras:v4` | 5 |
 | Transcription error rate on Indian English voices against the 10% limit | 5 |
 | Scene quality from non-Claude writers | 6 |
+
+## Measured in phase 4 (Linux arm64 container, 4 CPUs, 3 GB, mock narration)
+
+- Scene gates over every frame: about 27 s. Export and video gate: about 59 s. Approval to delivered
+  video: 88 s. Renderer memory peaked near 1.2 GiB (sampled with `docker stats`).
+- Chrome's sandbox runs under `renderer/seccomp.json`: Docker's default profile (moby v28.3.0) plus
+  `chroot`, `clone`, `setns` and `unshare`, with all capabilities dropped and no new privileges.
+- Chrome for Testing has no Linux arm64 build, so the image uses Debian's `chromium`. It is not
+  pinned to a version; its version string is part of the engine digest.
+

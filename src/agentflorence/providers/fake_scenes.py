@@ -1,8 +1,6 @@
 """Scene files the fake writers submit. Each writer behaves in one known way for the gates."""
 
-import json
-
-from agentflorence.providers.base import GenerationRequest, ToolCall
+from agentflorence.providers.base import GenerationRequest, Message, ToolCall
 
 GOOD = """\
 import { motion, useTransform } from "framer-motion";
@@ -46,20 +44,12 @@ export default function Scene() {
 
 CUES = {"grow": {"word": 3, "lead": 0.15}}
 
-TOOL_IDS = ("submit_scene", "run_checks", "render_stills")
+
+def _results(message: Message) -> list[str]:
+    return [p.content for p in message.content if p.type == "tool_result"]
 
 
-def _tool_results(request: GenerationRequest) -> list[tuple[str, bool]]:
-    return [
-        (p.content, p.is_error)
-        for m in request.messages
-        for p in m.content
-        if p.type == "tool_result"
-    ]
-
-
-def _files(request: GenerationRequest, submissions: int) -> str:
-    model = request.model
+def _source(model: str, submissions: int) -> str:
     if "always-fail" in model:
         return OVERFLOW
     if "overflow" in model and submissions == 0:
@@ -69,30 +59,18 @@ def _files(request: GenerationRequest, submissions: int) -> str:
     return GOOD
 
 
-def _reports_failure(result: str) -> bool:
-    try:
-        parsed = json.loads(result)
-    except json.JSONDecodeError:
-        return False
-    return isinstance(parsed, dict) and parsed.get("passed") is False
-
-
 def act(request: GenerationRequest) -> tuple[str, list[ToolCall]]:
-    """submit, check, then either stop or submit again with the next version."""
-    results = _tool_results(request)
-    turn = len(results)
+    """Submit, then check; submit the next version after a failure; otherwise stop."""
+    saved = sum(r.startswith("saved") for m in request.messages for r in _results(m))
+    last = _results(request.messages[-1])
 
     def call(name: str, arguments: dict[str, object]) -> tuple[str, list[ToolCall]]:
-        return "", [ToolCall(id=f"call-{turn}", name=name, input=arguments)]
+        return "", [ToolCall(id=f"call-{len(request.messages)}", name=name, input=arguments)]
 
-    submissions = (turn + 1) // 2
-    if turn % 2 == 0:
-        source = _files(request, submissions)
+    if last and last[0].startswith("saved"):
+        return call("run_checks", {})
+    text = "".join(p.text for p in request.messages[-1].content if p.type == "text")
+    if len(request.messages) == 1 or "Checks failed" in text or (last and saved):
+        source = _source(request.model, saved)
         return call("submit_scene", {"files": {"Scene.jsx": source}, "cues": CUES})
-    last, failed = results[-1]
-    failed = failed or _reports_failure(last)
-    if turn == 1 or failed:
-        if turn == 1:
-            return call("run_checks", {})
-        return call("submit_scene", {"files": {"Scene.jsx": _files(request, 1)}, "cues": CUES})
-    return "The scene passes its checks.", []
+    return "Nothing more to change.", []

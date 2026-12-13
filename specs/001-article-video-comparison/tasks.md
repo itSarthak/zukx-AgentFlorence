@@ -164,30 +164,30 @@ and `make isolation` pass.
 
 ### Tests for User Story 2
 
-- [ ] T069 [P] [US2] Write `renderer/test/policy.test.mjs` with one fixture per rejected construct in contracts/renderer.md (imports, dynamic import, path escape, symlink, globals, timers, `constructor`, effects, refs, handlers, forbidden elements, wall-clock animation) under `tests/fixtures/scenes/`
-- [ ] T070 [P] [US2] Write `renderer/test/gates.test.mjs` with a passing and a failing fixture for each of `imports`, `theme`, `determinism`, `network`, `layout` (overflow, text overlap, content below y 1620), `cues`, `numbers`, `video` (FR-014)
-- [ ] T071 [P] [US2] Write `tests/unit/test_narration_gates.py` with pass and fail cases for `narration` (20-30 s) and `transcript` (at most 10% words differ, all numbers match, "fifty" equals "50") (FR-016)
-- [ ] T072 [P] [US2] Write `tests/integration/test_isolation.py`: from the renderer no connection to postgres or the internet, no provider key in its environment, non-root, read-only root, and a scene cannot reach the network or reassign the clock hooks (FR-041)
-- [ ] T073 [P] [US2] Write `tests/integration/test_gate_loop.py` with fake writers: overflow returns the failing frame to the writer; 3 retries, one fresh attempt, then failed with reason and no video; reviewer at most 2 fix rounds, each re-gated; unresolved findings delivered with the video (FR-010, FR-015, FR-017)
+- [X] T069 [P] [US2] Write `renderer/test/policy.test.mjs` with one fixture per rejected construct in contracts/renderer.md (imports, dynamic import, path escape, symlink, globals, timers, `constructor`, effects, refs, handlers, forbidden elements, wall-clock animation) under `tests/fixtures/scenes/`
+- [X] T070 [P] [US2] Write `renderer/test/gates.test.mjs` with a passing and a failing fixture for each of `imports`, `theme`, `determinism`, `network`, `layout` (overflow, text overlap, content below y 1620), `cues`, `numbers`, `video` (FR-014)
+- [X] T071 [P] [US2] Write `tests/unit/test_narration_gates.py` with pass and fail cases for `narration` (20-30 s) and `transcript` (at most 10% words differ, all numbers match, "fifty" equals "50") (FR-016)
+- [X] T072 [P] [US2] Write `tests/integration/test_isolation.py`: from the renderer no connection to postgres or the internet, no provider key in its environment, non-root, read-only root, and a scene cannot reach the network or reassign the clock hooks (FR-041)
+- [X] T073 [P] [US2] Write `tests/integration/test_gate_loop.py` with fake writers: overflow returns the failing frame to the writer; 3 retries, one fresh attempt, then failed with reason and no video; reviewer at most 2 fix rounds, each re-gated; unresolved findings delivered with the video (FR-010, FR-015, FR-017)
 
 ### Implementation for User Story 2
 
-- [ ] T074 [US2] Implement the syntax-tree allow-list in `renderer/policy/check.mjs` and the resolve-time allow-list plugin in `renderer/policy/resolve-plugin.mjs`; limit to `Scene.jsx` plus 5 helpers, 200 KB
-- [ ] T075 [US2] Serve the page from memory with CSP `default-src 'none'` and no `eval`, block every other request, map all host names to nothing, lock the clock hooks, use a fresh browser and tmpfs directory per job with a kill deadline, in `renderer/render.mjs`
-- [ ] T076 [US2] Implement protocol-level measurement (`DOMSnapshot`) of text boxes and visibility for every frame in `renderer/gates/measure.mjs`; a missing measurement fails
-- [ ] T077 [P] [US2] Implement `renderer/gates/layout.mjs` (x 80-1000, no text overlap, nothing essential below y 1620) and `renderer/gates/numbers.mjs` (every visible number is in the manifest's allowed set, which the worker computes from the plan with `core/numbers.py`)
-- [ ] T078 [P] [US2] Implement `renderer/gates/theme.mjs` (run `themes/manim-style-ui/scripts/lint-theme.mjs --strict-timeline`), `renderer/gates/cues.mjs`, `renderer/gates/determinism.mjs`, `renderer/gates/network.mjs`
-- [ ] T079 [P] [US2] Implement `renderer/gates/video.mjs` with ffprobe and loudness checks: h264, aac, yuv420p, tv range, bt709, 1080x1920, 30 fps, duration within 0.15 s of audio, -14 ±1.5 LUFS, peak below -1 dB
-- [ ] T080 [US2] Assemble the gate report bound to input and output hashes, with cache key of manifest hash plus engine, theme, gate-policy and runtime digests, in `renderer/gates/report.mjs`
-- [ ] T081 [US2] Harden the `renderer` service in `docker-compose.yml` (non-root, read-only root, tmpfs, CPU, memory about 3 GB, pids, no mounts, no socket) and add `renderer/seccomp.json` for Chrome's sandbox; if it cannot run, record that in research.md (FR-041)
-- [ ] T082 [P] [US2] Implement number normalisation in `src/agentflorence/core/numbers.py` and the narration and transcript gates in `src/agentflorence/audio/verify.py`
-- [ ] T083 [US2] Implement the writer loop operations `submit_scene`, `run_checks`, `render_stills` with writes limited to the scene folder, retries and one fresh attempt in `src/agentflorence/agents/scene_writer.py`
-- [ ] T084 [US2] Implement the reviewer (fresh context, plan and theme checklist, findings, 2 rounds) in `src/agentflorence/agents/reviewer.py`
-- [ ] T085 [US2] Wire `scene`, `gates`, `review`, `render`, `verify` nodes in `src/agentflorence/workflow/nodes/`, saving `gate_result` and `review_finding`; a narration or transcript failure reopens the approval pause with the reason
-- [ ] T086 [P] [US2] Add fake writers `good`, `overflow`, `bad_import`, `always_fail` to `src/agentflorence/providers/fake.py`
-- [ ] T087 [US2] Show gate results, failing frames and unresolved findings in `ui/src/features/run/`, `src/agentflorence/api/routes/runs.py` and `notebooks/01_run_and_compare.ipynb`
-- [ ] T088 [US2] Time a full render on Linux arm64 and record time and memory in research.md "To measure or confirm"
-- [ ] T089 [US2] Add `e2e-gates` and `isolation` targets to `Makefile`, update `README.md`, run `make test lint e2e-gates isolation`, commit
+- [X] T074 [US2] Implement the syntax-tree allow-list in `renderer/policy/check.mjs` and the resolve-time allow-list plugin in `renderer/policy/resolve-plugin.mjs`; limit to `Scene.jsx` plus 5 helpers, 200 KB
+- [X] T075 [US2] Serve the page from memory with CSP `default-src 'none'` and no `eval`, block every other request, map all host names to nothing, lock the clock hooks, use a fresh browser and tmpfs directory per job with a kill deadline, in `renderer/render.mjs`
+- [X] T076 [US2] Implement protocol-level measurement (`DOMSnapshot`) of text boxes and visibility for every frame in `renderer/gates/measure.mjs`; a missing measurement fails
+- [X] T077 [P] [US2] Implement `renderer/gates/layout.mjs` (x 80-1000, no text overlap, nothing essential below y 1620) and `renderer/gates/numbers.mjs` (every visible number is in the manifest's allowed set, which the worker computes from the plan with `core/numbers.py`)
+- [X] T078 [P] [US2] Implement `renderer/gates/theme.mjs` (run `themes/manim-style-ui/scripts/lint-theme.mjs --strict-timeline`), `renderer/gates/cues.mjs`, `renderer/gates/determinism.mjs`, `renderer/gates/network.mjs`
+- [X] T079 [P] [US2] Implement `renderer/gates/video.mjs` with ffprobe and loudness checks: h264, aac, yuv420p, tv range, bt709, 1080x1920, 30 fps, duration within 0.15 s of audio, -14 ±1.5 LUFS, peak below -1 dB
+- [X] T080 [US2] Assemble the gate report bound to input and output hashes, with cache key of manifest hash plus engine, theme, gate-policy and runtime digests, in `renderer/gates/report.mjs`
+- [X] T081 [US2] Harden the `renderer` service in `docker-compose.yml` (non-root, read-only root, tmpfs, CPU, memory about 3 GB, pids, no mounts, no socket) and add `renderer/seccomp.json` for Chrome's sandbox; if it cannot run, record that in research.md (FR-041)
+- [X] T082 [P] [US2] Implement number normalisation in `src/agentflorence/core/numbers.py` and the narration and transcript gates in `src/agentflorence/audio/verify.py`
+- [X] T083 [US2] Implement the writer loop operations `submit_scene`, `run_checks`, `render_stills` with writes limited to the scene folder, retries and one fresh attempt in `src/agentflorence/agents/scene_writer.py`
+- [X] T084 [US2] Implement the reviewer (fresh context, plan and theme checklist, findings, 2 rounds) in `src/agentflorence/agents/reviewer.py`
+- [X] T085 [US2] Wire `scene`, `gates`, `review`, `render`, `verify` nodes in `src/agentflorence/workflow/nodes/`, saving `gate_result` and `review_finding`; a narration or transcript failure reopens the approval pause with the reason
+- [X] T086 [P] [US2] Add fake writers `good`, `overflow`, `bad_import`, `always_fail` to `src/agentflorence/providers/fake.py`
+- [X] T087 [US2] Show gate results, failing frames and unresolved findings in `ui/src/features/run/`, `src/agentflorence/api/routes/runs.py` and `notebooks/01_run_and_compare.ipynb`
+- [X] T088 [US2] Time a full render on Linux arm64 and record time and memory in research.md "To measure or confirm"
+- [X] T089 [US2] Add `e2e-gates` and `isolation` targets to `Makefile`, update `README.md`, run `make test lint e2e-gates isolation`, commit
 
 **Checkpoint**: stories 1 and 2 are complete. This is the MVP, and model-written code may now run.
 
