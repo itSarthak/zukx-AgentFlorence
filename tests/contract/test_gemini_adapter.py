@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from agentflorence.core.plan import Plan
 from agentflorence.providers.base import ImagePart, Message, TextPart, ToolResultPart, quote_tokens
 from tests.contract.llm_cases import SCHEMA, fixture, make_case
 from tests.contract.test_llm_contract import TOOL, make
@@ -43,6 +44,20 @@ async def test_sends_thinking_level_and_schema_without_temperature(
         line.output_tokens,
         line.reasoning_tokens,
     ) == (15, 5, 0, 10, 3)
+
+
+async def test_leaves_out_the_list_length_limit_that_google_rejects() -> None:
+    case = make_case("gemini", model="gemini-4-carbon")
+    schema = Plan.model_json_schema()
+    await case.adapter.generate(make(case.model, output_schema=schema))
+    sent = case.wire.requests[0]["generationConfig"]["responseJsonSchema"]
+
+    # A 40-item limit on a list of objects is refused as "too many states for serving".
+    # The reply is still checked against the full schema on our side.
+    assert "maxItems" not in sent["properties"]["lines"]
+    assert sent["properties"]["lines"]["minItems"] == 1
+    assert sent["$defs"] == schema["$defs"]
+    assert schema["properties"]["lines"]["maxItems"] == 40
 
 
 async def test_replays_signed_parts_and_names_the_function_response() -> None:

@@ -4,6 +4,7 @@ import base64
 import re
 import time
 from datetime import UTC, date, datetime
+from typing import Any
 
 import httpx2
 from google import genai
@@ -51,6 +52,16 @@ _GENERATION = re.compile(r"(?:^|/)gemini-(\d+)(?:\.(\d+))?(?:-|$)")
 
 def _tool_id(call: types.FunctionCall, turn: int, index: int) -> str:
     return call.id or f"gemini-{turn}-{index}"
+
+
+def _schema(node: Any) -> Any:
+    """Without list length limits, which Google can refuse as too costly to enforce.
+
+    Replies are validated against the full schema afterwards, so nothing is let through.
+    """
+    if isinstance(node, dict):
+        return {key: _schema(value) for key, value in node.items() if key != "maxItems"}
+    return [_schema(value) for value in node] if isinstance(node, list) else node
 
 
 def _contents(request: GenerationRequest, caps: Capabilities) -> list[types.Content]:
@@ -185,7 +196,7 @@ class GeminiLLM:
             )
         if request.output_schema is not None and caps.structured_output:
             config.response_mime_type = "application/json"
-            config.response_json_schema = request.output_schema
+            config.response_json_schema = _schema(request.output_schema)
         if request.tools and caps.native_tools:
             config.tools = [
                 types.Tool(
