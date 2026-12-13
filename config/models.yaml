@@ -135,5 +135,5 @@ models:
     context_tokens: 1000000
     output_contract: json_object
     price_ref: deepseek/deepseek-v4-pro
-reviewer: claude-sonnet-5-5
+reviewer: deepseek-flash
 mock_reviewer: fake-reviewer

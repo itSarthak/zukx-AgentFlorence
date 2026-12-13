@@ -29,7 +29,7 @@ def test_closed_submit_scene_payload_preserves_renderer_maps() -> None:
 def test_default_live_reviewer_and_registry_prices() -> None:
     registry = Registry.load(Path("config/models.yaml"))
     prices = PriceList.load(Path("config/prices.yaml"))
-    assert registry.reviewer == "claude-sonnet-5-5"
+    assert registry.entry(registry.reviewer).capabilities.image_input
     for entry in registry.entries.values():
         assert prices.highest(entry.price_ref, datetime(2026, 12, 13, tzinfo=UTC))
     assert "temperature" not in registry.entry("deepseek-flash").capabilities.params

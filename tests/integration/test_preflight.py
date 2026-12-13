@@ -31,12 +31,14 @@ def build(database_url: str, tmp_path: Path) -> Callable[..., ApiDeps]:
     ) -> ApiDeps:
         config = tmp_path / "config"
         shutil.copytree(ROOT / "config", config, dirs_exist_ok=True)
+        registry = yaml.safe_load((config / "models.yaml").read_text())
+        prices = yaml.safe_load((config / "prices.yaml").read_text())
+        # The owner may choose another reviewer. These rules are checked against a known one.
+        registry["reviewer"] = "claude-sonnet-5-5"
         if edit:
-            registry = yaml.safe_load((config / "models.yaml").read_text())
-            prices = yaml.safe_load((config / "prices.yaml").read_text())
             edit(registry, prices)
-            (config / "models.yaml").write_text(yaml.safe_dump(registry))
-            (config / "prices.yaml").write_text(yaml.safe_dump(prices))
+        (config / "models.yaml").write_text(yaml.safe_dump(registry))
+        (config / "prices.yaml").write_text(yaml.safe_dump(prices))
         return ApiDeps.build(
             Settings(
                 database_url=database_url,
