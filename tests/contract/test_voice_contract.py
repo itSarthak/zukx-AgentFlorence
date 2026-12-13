@@ -284,3 +284,24 @@ async def test_provider_failure_is_sanitized_and_dispatched_once(
     assert info.value.outcome_unknown
     assert private_text not in str(info.value)
     assert info.value.__suppress_context__
+
+
+@pytest.mark.parametrize("name", ["sarvam", "elevenlabs"])
+async def test_a_rejected_voice_request_says_why_without_leaking_the_key(name: str) -> None:
+    from agentflorence.audio.elevenlabs import ElevenLabsTTS
+    from agentflorence.audio.sarvam import SarvamTTS
+
+    bodies = {
+        "sarvam": {"error": {"message": "Unknown speaker, key voice-secret", "code": "x"}},
+        "elevenlabs": {"detail": {"message": "Unknown speaker, key voice-secret"}},
+    }
+    transport = httpx.MockTransport(lambda _: httpx.Response(400, json=bodies[name]))
+    adapter: TTSProvider = (
+        SarvamTTS(PRICES, "voice-secret", transport=transport)
+        if name == "sarvam"
+        else ElevenLabsTTS(PRICES, "voice-secret", transport=transport)
+    )
+    request = SpeechRequest(text=TEXT, voice_id="v", correlation_id="c", call_key="k")
+    with pytest.raises(ProviderError) as raised:
+        await adapter.synthesize(request)
+    assert str(raised.value).endswith("(HTTP 400): Unknown speaker, key [key]")

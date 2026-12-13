@@ -38,6 +38,7 @@ class Wire:
     response: str | None = None
     error_status: int | None = None
     disconnect: bool = False
+    error_message: str | None = None
     requests: list[dict[str, Any]] = field(default_factory=list)
     paths: list[str] = field(default_factory=list)
     betas: list[str] = field(default_factory=list)
@@ -51,6 +52,8 @@ class Wire:
             raise httpx2.ReadTimeout("Transport interrupted", request=request)
         if self.error_status:
             error = fixture(self.provider, "server_error")
+            if self.error_message:
+                error["error"]["message"] = self.error_message
             return httpx2.Response(self.error_status, json=error)
         messages = body.get("messages", body.get("contents"))
         has_history = any(m["role"] in ("assistant", "model") for m in messages)
@@ -152,6 +155,7 @@ def make_case(
     response: str | None = None,
     error_status: int | None = None,
     disconnect: bool = False,
+    error_message: str | None = None,
 ) -> Case:
     model = model or MODELS[provider]
     ref = f"{provider}/{model}"
@@ -189,7 +193,7 @@ def make_case(
             price(ref, "0.3", "0.006", "0", "1.2", window),
         ]
     prices = PriceList("contract", rows)
-    wire = Wire(provider, response, error_status, disconnect)
+    wire = Wire(provider, response, error_status, disconnect, error_message)
     registry = Registry([entry], model, "contract")
     transport = httpx2.MockTransport(wire.reply)
     adapter: LLMProvider

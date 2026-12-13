@@ -10,7 +10,7 @@ import httpx2
 from openai import APIError, APIStatusError, AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessage, ChatCompletionMessageParam
 
-from agentflorence.core.errors import InvalidInputError, ProviderError
+from agentflorence.core.errors import InvalidInputError, ProviderError, vendor_reason
 from agentflorence.core.money import Money
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.cost import PriceList
@@ -63,9 +63,11 @@ class OpenAICompatLLM:
         ):
             raise InvalidInputError("supply API keys by model id for distinct endpoint credentials")
         self._clients: dict[str, AsyncOpenAI] = {}
+        self._keys: dict[str, str] = {}
         for model_id, endpoint in endpoints.items():
             key = api_key if isinstance(api_key, str) else api_key.get(model_id, "")
             require_key(key)
+            self._keys[model_id] = key
             self._clients[model_id] = AsyncOpenAI(
                 api_key=key,
                 base_url=endpoint,
@@ -187,8 +189,8 @@ class OpenAICompatLLM:
             mode="json", include={"role", "content", "tool_calls"}, exclude_unset=True
         )
 
-    def _status_error(self, status: int) -> ProviderError:
-        return request_error(self._provider, status)
+    def _status_error(self, status: int, reason: str) -> ProviderError:
+        return request_error(self._provider, status, reason)
 
     async def generate(self, request: GenerationRequest) -> GenerationResult:
         entry = self._registry.entry(request.model)
@@ -203,7 +205,8 @@ class OpenAICompatLLM:
                 extra_body=self._options(request, entry),
             )
         except APIStatusError as error:
-            raise self._status_error(error.status_code) from None
+            reason = vendor_reason(error.body, self._keys[entry.id])
+            raise self._status_error(error.status_code, reason) from None
         except (APIError, httpx2.RequestError, ValueError):
             raise request_error(self._provider) from None
 

@@ -43,12 +43,15 @@ def quote_usage(
     return max(candidates, key=lambda price: price.amount)
 
 
-def provider_failure(provider: str, operation: str, status: int | None = None) -> ProviderError:
-    # Upstream errors may echo headers. Keep only the HTTP status and our own context.
+def provider_failure(
+    provider: str, operation: str, status: int | None = None, reason: str = ""
+) -> ProviderError:
+    # Only a rejection is explained, with vendor_reason's cut-down text: raw upstream errors
+    # may echo headers.
     rejected = status is not None and 400 <= status < 500 and status != 408
     suffix = f" (HTTP {status})" if status is not None else ""
     return ProviderError(
-        f"{provider} {operation} failed{suffix}",
+        f"{provider} {operation} failed{suffix}" + (f": {reason}" if reason and rejected else ""),
         billing="unknown",
         outcome_unknown=not rejected,
         retryable=status == 429,

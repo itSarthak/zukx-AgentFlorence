@@ -1,5 +1,6 @@
 """Errors carry a stable code so both clients can act on them without parsing text."""
 
+import re
 from typing import Any, Literal
 
 from agentflorence.core.usage import UsageLine
@@ -74,3 +75,28 @@ class ProviderError(AgentFlorenceError):
         self.retryable = retryable
         self.outcome_unknown = outcome_unknown
         self.details = details or {}
+
+
+def _explanation(body: object) -> str:
+    """Only the message fields of an error body, never the rest of it."""
+    if isinstance(body, str):
+        return body
+    if isinstance(body, list):
+        return "; ".join(filter(None, (_explanation(item) for item in body)))
+    if isinstance(body, dict):
+        for key in ("message", "msg", "error", "detail"):
+            if found := _explanation(body.get(key)):
+                return found
+        return ""
+    dump = getattr(body, "model_dump", None)
+    return _explanation(dump()) if callable(dump) else ""
+
+
+def vendor_reason(body: object, secret: str) -> str:
+    """A provider's own explanation of a failure, made safe to store and show."""
+    text = " ".join(_explanation(body).split())
+    if secret:
+        text = text.replace(secret, "[key]")
+    text = re.sub(r"https?://\S+", "[link]", text)
+    text = re.sub(r"\b(?:sk-|sk_|AIza|AQ\.|Bearer )[-_.*A-Za-z0-9]{6,}", "[key]", text)
+    return text[:400]

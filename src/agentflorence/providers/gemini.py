@@ -10,7 +10,7 @@ import httpx2
 from google import genai
 from google.genai import errors, types
 
-from agentflorence.core.errors import InvalidInputError
+from agentflorence.core.errors import InvalidInputError, vendor_reason
 from agentflorence.core.money import Money
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.cost import PriceList
@@ -147,6 +147,7 @@ class GeminiLLM:
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         require_key(api_key)
+        self._key = api_key
         self._prices = prices
         self._registry = registry
         self._client = genai.Client(
@@ -218,7 +219,8 @@ class GeminiLLM:
                 config=config,
             )
         except errors.APIError as error:
-            raise request_error(_ADAPTER, error.code) from None
+            reason = vendor_reason(error.message, self._key)
+            raise request_error(_ADAPTER, error.code, reason) from None
         except (httpx2.RequestError, ValueError):
             raise request_error(_ADAPTER) from None
 

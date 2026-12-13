@@ -59,8 +59,9 @@ class DeepSeekLLM(OpenAICompatLLM):
             raw=raw,
         )
 
-    def _status_error(self, status: int) -> ProviderError:
+    def _status_error(self, status: int, reason: str) -> ProviderError:
         if status == 402:
             # DeepSeek rejects calls without sufficient balance before generation.
-            return ProviderError("deepseek returned HTTP 402", billing="not_billed")
-        return super()._status_error(status)
+            suffix = f": {reason}" if reason else ""
+            return ProviderError(f"deepseek returned HTTP 402{suffix}", billing="not_billed")
+        return super()._status_error(status, reason)

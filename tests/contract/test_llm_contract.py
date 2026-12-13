@@ -128,3 +128,17 @@ async def test_one_dispatch_and_conservative_error(name: str, disconnect: bool) 
     assert raised.value.outcome_unknown
     assert raised.value.retryable
     assert raised.value.__suppress_context__
+
+
+@pytest.mark.parametrize("name", ["anthropic", "gemini", "deepseek", "openai_compat"])
+async def test_a_rejected_request_says_why_without_leaking_the_key(name: str) -> None:
+    case = make_case(
+        name,
+        error_status=400,
+        error_message="The schema is too complex. Key offline-test at https://x.invalid/?key=abc",
+    )
+    with pytest.raises(ProviderError) as raised:
+        await case.adapter.generate(make(case.model))
+    message = str(raised.value)
+    assert "HTTP 400: The schema is too complex. Key [key] at [link]" in message
+    assert "offline-test" not in message and "x.invalid" not in message

@@ -9,7 +9,7 @@ import httpx2
 from anthropic import APIError, APIStatusError, AsyncAnthropic, omit, transform_schema
 from anthropic.types.beta import BetaMessageParam, BetaOutputConfigParam, BetaToolParam, BetaUsage
 
-from agentflorence.core.errors import ProviderError
+from agentflorence.core.errors import ProviderError, vendor_reason
 from agentflorence.core.money import Money
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.cost import PriceList
@@ -132,6 +132,7 @@ class AnthropicLLM:
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         require_key(api_key)
+        self._key = api_key
         self._prices = prices
         self._registry = registry
         self._client = AsyncAnthropic(
@@ -218,7 +219,8 @@ class AnthropicLLM:
                 response = await stream.get_final_message()
                 request_id = stream.request_id
         except APIStatusError as error:
-            raise request_error(_ADAPTER, error.status_code) from None
+            reason = vendor_reason(error.body, self._key)
+            raise request_error(_ADAPTER, error.status_code, reason) from None
         except (APIError, httpx2.RequestError, ValueError):
             raise request_error(_ADAPTER) from None
 

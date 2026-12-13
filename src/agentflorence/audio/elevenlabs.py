@@ -16,7 +16,7 @@ from elevenlabs.types import VoiceSettings as ElevenVoiceSettings
 from agentflorence.audio._provider import http_client, provider_failure, quote_usage
 from agentflorence.audio.base import SpeechAudio, SpeechRequest, Transcript, Word, speech_usage
 from agentflorence.audio.process import pcm24k_to_wav
-from agentflorence.core.errors import ProviderError
+from agentflorence.core.errors import ProviderError, vendor_reason
 from agentflorence.core.money import Money
 from agentflorence.observability.cost import PriceList
 
@@ -80,6 +80,7 @@ class _ElevenLabs:
     def __init__(
         self, prices: PriceList, api_key: str, transport: httpx.AsyncBaseTransport | None
     ) -> None:
+        self._key = api_key
         self._prices = prices
         self._client = AsyncElevenLabs(
             api_key=api_key, httpx_client=http_client(transport, timeout=240)
@@ -125,7 +126,8 @@ class ElevenLabsTTS(_ElevenLabs):
             )
             pcm = base64.b64decode(result.audio_base_64, validate=True)
         except ApiError as error:
-            raise provider_failure(self.name, "synthesis", error.status_code) from None
+            reason = vendor_reason(error.body, self._key)
+            raise provider_failure(self.name, "synthesis", error.status_code, reason) from None
         except (httpx.RequestError, ParsingError, ValueError, TypeError, AttributeError):
             raise provider_failure(self.name, "synthesis") from None
 
@@ -175,6 +177,7 @@ class ElevenLabsTranscriber(_ElevenLabs):
             ]
             return Transcript(text=result.text, words=words)
         except ApiError as error:
-            raise provider_failure(self.name, "transcription", error.status_code) from None
+            reason = vendor_reason(error.body, self._key)
+            raise provider_failure(self.name, "transcription", error.status_code, reason) from None
         except (httpx.RequestError, ParsingError, ValueError, TypeError, AttributeError):
             raise provider_failure(self.name, "transcription") from None

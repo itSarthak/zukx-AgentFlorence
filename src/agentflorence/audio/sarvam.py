@@ -11,6 +11,7 @@ from sarvamai.core.api_error import ApiError
 
 from agentflorence.audio._provider import http_client, provider_failure, quote_usage
 from agentflorence.audio.base import SpeechAudio, SpeechRequest, Transcript, Word
+from agentflorence.core.errors import vendor_reason
 from agentflorence.core.money import Money
 from agentflorence.observability.cost import PriceList
 
@@ -24,6 +25,7 @@ class _Sarvam:
     def __init__(
         self, prices: PriceList, api_key: str, transport: httpx.AsyncBaseTransport | None
     ) -> None:
+        self._key = api_key
         self._prices = prices
         self._client = AsyncSarvamAI(
             api_subscription_key=api_key,
@@ -79,7 +81,8 @@ class SarvamTTS(_Sarvam):
                 if not audio.getnframes():
                     raise ValueError("empty audio")
         except ApiError as error:
-            raise provider_failure(self.name, "synthesis", error.status_code) from None
+            reason = vendor_reason(error.body, self._key)
+            raise provider_failure(self.name, "synthesis", error.status_code, reason) from None
         except (
             httpx.RequestError,
             ValueError,
@@ -126,6 +129,7 @@ class SarvamTranscriber(_Sarvam):
             ]
             return Transcript(text=result.transcript, words=words)
         except ApiError as error:
-            raise provider_failure(self.name, "transcription", error.status_code) from None
+            reason = vendor_reason(error.body, self._key)
+            raise provider_failure(self.name, "transcription", error.status_code, reason) from None
         except (httpx.RequestError, ValueError, TypeError, AttributeError):
             raise provider_failure(self.name, "transcription") from None

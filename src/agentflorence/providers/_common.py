@@ -34,8 +34,7 @@ def replay(part: Continuation, adapter: str) -> None:
         raise InvalidInputError("incompatible model continuation")
 
 
-def request_error(provider: str, status: int | None = None) -> ProviderError:
-    # Vendor exception text can include headers, body data or a URL with credentials.
+def request_error(provider: str, status: int | None = None, reason: str = "") -> ProviderError:
     if status is None or status < 400:
         return ProviderError(
             f"{provider} did not return a complete result",
@@ -43,8 +42,11 @@ def request_error(provider: str, status: int | None = None) -> ProviderError:
             retryable=True,
             outcome_unknown=True,
         )
+    # Only a rejection is explained: it is the case the user can act on. reason comes from
+    # vendor_reason, because raw vendor text can hold headers or credentials.
+    suffix = f": {reason}" if reason and status < 500 else ""
     return ProviderError(
-        f"{provider} returned HTTP {status}",
+        f"{provider} returned HTTP {status}{suffix}",
         billing="unknown",
         retryable=status in (408, 429) or status >= 500,
         outcome_unknown=status == 408 or status >= 500,
