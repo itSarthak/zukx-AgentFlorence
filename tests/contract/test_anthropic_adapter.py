@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 
+from agentflorence.core.plan import Plan
 from agentflorence.providers.base import Message, ToolResultPart, quote_tokens
 from tests.contract.llm_cases import SCHEMA, fixture, make_case
 from tests.contract.test_llm_contract import TOOL, make
@@ -107,3 +108,16 @@ async def test_refusal_is_an_outcome_with_observed_usage() -> None:
     assert result.content == "" and result.tool_calls == []
     assert result.usage[0].input_tokens == 40
     assert result.usage[0].raw["billing"] == "not_billed"
+
+
+async def test_keeps_maps_that_claude_cannot_express() -> None:
+    case = make_case("anthropic", response="plan")
+    result = await case.adapter.generate(make(case.model, output_schema=Plan.model_json_schema()))
+    sent = case.wire.requests[0]["output_config"]["format"]["schema"]
+
+    # Claude allows no arbitrary keys: sent as it is, every colour map would come back empty.
+    roles = sent["$defs"]["PlanLine"]["properties"]["colour_roles"]
+    assert roles["type"] == "array"
+    assert set(roles["items"]["properties"]) == {"key", "value"}
+    plan = Plan.model_validate_json(result.content)
+    assert plan.lines[0].colour_roles == {"primary": "the square"}

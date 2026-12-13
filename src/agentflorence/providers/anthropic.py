@@ -1,5 +1,6 @@
 """Claude's Messages stream carries the assistant history and per-attempt usage."""
 
+import json
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -83,6 +84,58 @@ def _replayable(content: list[dict[str, Any]]) -> list[dict[str, Any]]:
     switch = max((i for i, b in enumerate(content) if b["type"] == "fallback"), default=0)
     dropped = {"thinking", "redacted_thinking", "connector_text", "tool_use"}
     return [b for i, b in enumerate(content) if i >= switch or b["type"] not in dropped]
+
+
+def _is_map(node: Any) -> bool:
+    return (
+        isinstance(node, dict)
+        and node.get("type") == "object"
+        and isinstance(node.get("additionalProperties"), dict)
+        and "properties" not in node
+    )
+
+
+def _closed(node: Any) -> Any:
+    """Claude allows no arbitrary keys, so a map is asked for as a list of entries."""
+    if isinstance(node, list):
+        return [_closed(value) for value in node]
+    if not isinstance(node, dict):
+        return node
+    if not _is_map(node):
+        return {key: _closed(value) for key, value in node.items()}
+    entry = {
+        "type": "object",
+        "properties": {"key": {"type": "string"}, "value": _closed(node["additionalProperties"])},
+        "required": ["key", "value"],
+        "additionalProperties": False,
+    }
+    return {"type": "array", "description": "A map, written as one entry per key.", "items": entry}
+
+
+def _reopen(value: Any, schema: dict[str, Any], defs: dict[str, Any]) -> Any:
+    """Turn those lists back into the maps the caller's schema describes."""
+    if "$ref" in schema:
+        schema = defs[schema["$ref"].rsplit("/", 1)[-1]]
+    if isinstance(value, list):
+        if _is_map(schema):
+            inner = schema["additionalProperties"]
+            return {item["key"]: _reopen(item["value"], inner, defs) for item in value}
+        return [_reopen(item, schema.get("items", {}), defs) for item in value]
+    if isinstance(value, dict):
+        known = schema.get("properties", {})
+        return {key: _reopen(item, known.get(key, {}), defs) for key, item in value.items()}
+    return value
+
+
+def _restored(content: str, schema: dict[str, Any]) -> str:
+    if _closed(schema) == schema:
+        return content
+    try:
+        value = json.loads(content)
+        return json.dumps(_reopen(value, schema, schema.get("$defs", {})), ensure_ascii=False)
+    except (ValueError, KeyError, TypeError):
+        # A cut-off reply is left as it is, for the caller's own validation to reject.
+        return content
 
 
 def _usage(
@@ -183,7 +236,7 @@ class AnthropicLLM:
         if request.output_schema is not None and caps.structured_output:
             output["format"] = {
                 "type": "json_schema",
-                "schema": transform_schema(request.output_schema),
+                "schema": transform_schema(_closed(request.output_schema)),
             }
         tools: list[BetaToolParam] = [
             {
@@ -250,8 +303,11 @@ class AnthropicLLM:
                             usage=[(line, f"anthropic/{line.model}") for line in usage],
                         )
                     calls.append(ToolCall(id=block.id, name=block.name, input=block.input))
+        content = "".join(text)
+        if request.output_schema is not None and caps.structured_output:
+            content = _restored(content, request.output_schema)
         return GenerationResult(
-            content="".join(text),
+            content=content,
             tool_calls=calls,
             stop_reason=stop,
             usage=usage,
