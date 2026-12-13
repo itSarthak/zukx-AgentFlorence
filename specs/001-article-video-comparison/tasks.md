@@ -258,18 +258,18 @@ removed.
 
 ### Models: tests
 
-- [ ] T110 [P] [US5] Write `tests/contract/test_anthropic_adapter.py`, running the shared LLM contract plus: explicit effort, no temperature or thinking budget, `output_config.format`, strict tools with auto choice, SDK retries off, refusal, fallback `usage.iterations` priced per model and branch marked (research.md section 3, contracts/providers.md)
-- [ ] T111 [P] [US5] Write `tests/contract/test_gemini_adapter.py`, running the shared contract plus: `thinking_level`, temperature disabled on 3.6 Flash and newer, signed thought parts replayed unchanged, usage mapping
-- [ ] T112 [P] [US5] Write `tests/contract/test_deepseek_adapter.py`, running the shared contract plus: `json_object` only, `reasoning_content` replayed with tools, cache hit and miss mapping, peak and off-peak price
-- [ ] T113 [P] [US5] Write `tests/contract/test_openai_compat_adapter.py`, running the shared contract plus: only declared capabilities used, missing usage stays unknown
+- [X] T110 [P] [US5] Write `tests/contract/test_anthropic_adapter.py`, running the shared LLM contract plus: explicit effort, no temperature or thinking budget, `output_config.format`, strict tools with auto choice, SDK retries off, refusal, fallback `usage.iterations` priced per model and branch marked (research.md section 3, contracts/providers.md)
+- [X] T111 [P] [US5] Write `tests/contract/test_gemini_adapter.py`, running the shared contract plus: `thinking_level`, temperature disabled on 3.6 Flash and newer, signed thought parts replayed unchanged, usage mapping
+- [X] T112 [P] [US5] Write `tests/contract/test_deepseek_adapter.py`, running the shared contract plus: `json_object` only, `reasoning_content` replayed with tools, cache hit and miss mapping, peak and off-peak price
+- [X] T113 [P] [US5] Write `tests/contract/test_openai_compat_adapter.py`, running the shared contract plus: only declared capabilities used, missing usage stays unknown
 - [ ] T114 [P] [US5] Write `tests/integration/test_preflight.py`: each row of contracts/config-files.md "Preflight rules", stale or missing readiness rejects live start, degradations recorded on the run (FR-020, FR-021)
 
 ### Models: implementation
 
-- [ ] T115 [P] [US5] Implement `src/agentflorence/providers/anthropic.py`
-- [ ] T116 [P] [US5] Implement `src/agentflorence/providers/gemini.py`
-- [ ] T117 [P] [US5] Implement `src/agentflorence/providers/deepseek.py`
-- [ ] T118 [P] [US5] Implement `src/agentflorence/providers/openai_compat.py`
+- [X] T115 [P] [US5] Implement `src/agentflorence/providers/anthropic.py`
+- [X] T116 [P] [US5] Implement `src/agentflorence/providers/gemini.py`
+- [X] T117 [P] [US5] Implement `src/agentflorence/providers/deepseek.py`
+- [X] T118 [P] [US5] Implement `src/agentflorence/providers/openai_compat.py`
 - [ ] T119 [US5] Add bounded retry of transient errors, each retry a new journaled call, to `src/agentflorence/observability/paid_call.py`
 - [ ] T120 [US5] Add real model entries with capabilities and `reviewer` to `config/models.yaml` and dated prices, peak windows and `excluded_dates` to `config/prices.yaml`, confirmed against each official pricing page (FR-018, FR-019)
 - [ ] T121 [US5] Publish key presence (never values) from the worker to `readiness` in `src/agentflorence/workflow/worker.py` and implement preflight in `src/agentflorence/api/service.py` and `routes/preflight.py`
@@ -278,14 +278,14 @@ removed.
 
 ### Voice: tests
 
-- [ ] T124 [P] [US5] Add Sarvam and ElevenLabs cases to `tests/contract/test_voice_contract.py`: identical timing shape, characters billed, only supported settings sent (FR-022)
+- [X] T124 [P] [US5] Add Sarvam and ElevenLabs cases to `tests/contract/test_voice_contract.py`: identical timing shape, characters billed, only supported settings sent (FR-022)
 - [ ] T125 [P] [US5] Write `tests/integration/test_narration_pipeline.py`: processing keeps raw and processed bytes; audio over 30 s is rejected before transcription; each request is its own journaled call; changed silence or tempo discards provider timings; failure reopens approval; frozen bytes survive resume
 
 ### Voice: implementation
 
-- [ ] T126 [P] [US5] Implement synthesis (`bulbul:v4-flash`, `bulbul:v3`) and transcription (`saaras:v4`, word timestamps) in `src/agentflorence/audio/sarvam.py`
-- [ ] T127 [P] [US5] Implement `with-timestamps` synthesis and `scribe_v3` transcription in `src/agentflorence/audio/elevenlabs.py`
-- [ ] T128 [P] [US5] Implement fixed two-pass loudness and silence processing, as in `reference/short-video-pipeline/assets/template/scripts/tts.mjs`, in `src/agentflorence/audio/process.py`
+- [X] T126 [P] [US5] Implement synthesis (`bulbul:v4-flash`, `bulbul:v3`) and transcription (`saaras:v4`, word timestamps) in `src/agentflorence/audio/sarvam.py`
+- [X] T127 [P] [US5] Implement `with-timestamps` synthesis and `scribe_v3` transcription in `src/agentflorence/audio/elevenlabs.py`
+- [X] T128 [P] [US5] Implement fixed two-pass loudness and silence processing, as in `reference/short-video-pipeline/assets/template/scripts/tts.mjs`, in `src/agentflorence/audio/process.py`
 - [ ] T129 [US5] Implement word alignment to script words for both providers in `src/agentflorence/audio/align.py` and the synthesize, check, transcribe, align, verify, freeze sequence in `src/agentflorence/workflow/nodes/narration.py`
 - [ ] T130 [US5] Add voice prices to `config/prices.yaml`, voice controls to `ui/src/features/config/` and the notebook, and provider settings to the config schema
 
