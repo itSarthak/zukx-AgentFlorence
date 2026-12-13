@@ -25,6 +25,18 @@ from agentflorence.storage.queue import CancelledError, LeaseLostError
 
 log = get_logger("paid_call")
 MAX_TRANSIENT_RETRIES = 2
+# A retry that cannot be billed may wait out an overload: about two minutes in all.
+MAX_UNBILLED_RETRIES = 5
+
+
+def _retry_allowance(billing: str) -> int:
+    return MAX_UNBILLED_RETRIES if billing == "not_billed" else MAX_TRANSIENT_RETRIES
+
+
+def _retry_wait(billing: str, failures: int) -> float:
+    if billing == "not_billed":
+        return float(min(5 * 2 ** (failures - 1), 60))
+    return 2.0**failures
 
 
 @dataclass(frozen=True)
@@ -131,7 +143,7 @@ class PaidCaller:
                 request_hash=request_hash,
                 quote_usd=lambda: self._quote_usd(spec),
                 repeatable=spec.repeatable,
-                auto_retry_limit=0 if spec.repeatable else MAX_TRANSIENT_RETRIES,
+                auto_retries=None if spec.repeatable else _retry_allowance,
             )
             if begun.replay_hash is not None:
                 return self.artifacts.get(begun.replay_hash)
@@ -144,11 +156,11 @@ class PaidCaller:
                     spec.repeatable
                     or not error.retryable
                     or error.outcome_unknown
-                    or failures > MAX_TRANSIENT_RETRIES
+                    or failures > _retry_allowance(error.billing)
                 ):
                     raise
                 # Asking again at once would only meet the same limit.
-                self.pause(2.0**failures)
+                self.pause(_retry_wait(error.billing, failures))
                 # The next admission counts the settled failures in the journal. A restarted
                 # worker therefore has the same retry allowance and can replay a later success.
 

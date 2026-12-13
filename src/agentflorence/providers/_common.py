@@ -34,7 +34,10 @@ def replay(part: Continuation, adapter: str) -> None:
         raise InvalidInputError("incompatible model continuation")
 
 
-def request_error(provider: str, status: int | None = None, reason: str = "") -> ProviderError:
+def request_error(
+    provider: str, status: int | None = None, reason: str = "", *, free_errors: bool = False
+) -> ProviderError:
+    """free_errors: the provider states it does not bill a request it answers with an error."""
     if status is None or status < 400:
         return ProviderError(
             f"{provider} did not return a complete result",
@@ -47,7 +50,7 @@ def request_error(provider: str, status: int | None = None, reason: str = "") ->
     suffix = f": {reason}" if reason and status < 500 else ""
     return ProviderError(
         f"{provider} returned HTTP {status}{suffix}",
-        billing="unknown",
+        billing="not_billed" if free_errors else "unknown",
         retryable=status in (408, 429) or status >= 500,
-        outcome_unknown=status == 408 or status >= 500,
+        outcome_unknown=not free_errors and (status == 408 or status >= 500),
     )

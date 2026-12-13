@@ -250,3 +250,44 @@ def test_each_retry_of_a_rate_limit_waits_longer(caller: PaidCaller, context: Ca
         caller.call(spec(context), invoke)
     # Asking again at once would only meet the same limit.
     assert waits == [2.0, 4.0]
+
+
+def test_unbilled_rejections_are_waited_out_and_cost_nothing(
+    caller: PaidCaller, context: CallContext, sessions: sessionmaker[Session]
+) -> None:
+    waits: list[float] = []
+    caller.pause = waits.append
+
+    def invoke() -> Outcome:
+        if len(waits) < 4:
+            raise ProviderError("overloaded", billing="not_billed", retryable=True)
+        return outcome()
+
+    assert caller.call(spec(context), invoke) == b"answer"
+    # Long enough to outlast an overload or a per-minute limit.
+    assert waits == [5.0, 10.0, 20.0, 40.0]
+    with sessions() as session:
+        branch = session.get_one(models.Branch, context.branch_id)
+        # A refused request is not one of the agent's turns, and holds none of its budget.
+        assert branch.turns_used == 1
+        assert branch.reserved_usd == 0
+
+
+def test_an_overload_that_never_clears_still_ends(
+    caller: PaidCaller, context: CallContext, sessions: sessionmaker[Session]
+) -> None:
+    waits: list[float] = []
+    caller.pause = waits.append
+
+    def invoke() -> Outcome:
+        raise ProviderError("overloaded", billing="not_billed", retryable=True)
+
+    with pytest.raises(ProviderError):
+        caller.call(spec(context), invoke)
+    with pytest.raises(ProviderError):
+        caller.call(spec(context), invoke)
+    assert waits == [5.0, 10.0, 20.0, 40.0, 60.0]
+    with sessions() as session:
+        branch = session.get_one(models.Branch, context.branch_id)
+        assert branch.turns_used == 0
+        assert branch.spent_usd == 0 and branch.reserved_usd == 0

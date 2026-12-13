@@ -124,8 +124,10 @@ async def test_one_dispatch_and_conservative_error(name: str, disconnect: bool) 
     with pytest.raises(ProviderError) as raised:
         await case.adapter.generate(make(case.model))
     assert len(case.wire.requests) == 1
-    assert raised.value.billing == "unknown"
-    assert raised.value.outcome_unknown
+    # Google says it does not bill an error reply. A lost connection tells us nothing.
+    free = name == "gemini" and not disconnect
+    assert raised.value.billing == ("not_billed" if free else "unknown")
+    assert raised.value.outcome_unknown is not free
     assert raised.value.retryable
     assert raised.value.__suppress_context__
 

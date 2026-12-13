@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from agentflorence.core.errors import ProviderError
 from agentflorence.core.plan import Plan
 from agentflorence.providers.base import ImagePart, Message, TextPart, ToolResultPart, quote_tokens
 from tests.contract.llm_cases import SCHEMA, fixture, make_case
@@ -113,3 +114,13 @@ async def test_automatic_cache_writes_are_priced_from_the_day_they_are_billed(
     assert before.input_tokens and before.cache_write_tokens == 0
     assert (after.input_tokens, after.cache_write_tokens) == (0, before.input_tokens)
     assert after.cache_read_tokens == before.cache_read_tokens
+
+
+@pytest.mark.parametrize(("status", "again"), [(400, False), (429, True), (500, True), (503, True)])
+async def test_an_error_reply_from_google_is_not_billed(status: int, again: bool) -> None:
+    case = make_case("gemini", error_status=status)
+    with pytest.raises(ProviderError) as raised:
+        await case.adapter.generate(make(case.model))
+    error = raised.value
+    # Google does not charge for 4xx or 5xx replies, so the outcome is known and safe to retry.
+    assert (error.billing, error.outcome_unknown, error.retryable) == ("not_billed", False, again)

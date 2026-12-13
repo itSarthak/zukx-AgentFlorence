@@ -220,7 +220,8 @@ class GeminiLLM:
             )
         except errors.APIError as error:
             reason = vendor_reason(error.message, self._key)
-            raise request_error(_ADAPTER, error.code, reason) from None
+            # https://ai.google.dev/gemini-api/docs/billing: 4xx and 5xx replies are not billed.
+            raise request_error(_ADAPTER, error.code, reason, free_errors=True) from None
         except (httpx2.RequestError, ValueError):
             raise request_error(_ADAPTER) from None
 

@@ -57,7 +57,7 @@ class Ledger:
         request_hash: str,
         quote_usd: Decimal | Callable[[], Decimal | None],
         repeatable: bool = False,
-        auto_retry_limit: int = 0,
+        auto_retries: Callable[[str], int] | None = None,
     ) -> Begun:
         """Return the stored result of a finished call, or commit the intent to make one."""
         problem: Exception
@@ -104,7 +104,8 @@ class Ledger:
                 if (
                     call.status == "failed"
                     and error.get("retryable") is True
-                    and transient_retries < auto_retry_limit
+                    and auto_retries is not None
+                    and transient_retries < auto_retries(error.get("billing", "unknown"))
                 ):
                     transient_retries += 1
                     retry += 1
@@ -219,6 +220,9 @@ class Ledger:
                     )
                 )
             branch.reserved_usd -= call.reserved_usd
+            if call.kind == "llm" and status == "failed" and not billed:
+                # A request the provider refused is not one of the agent's turns.
+                branch.turns_used -= 1
             known = [r.cost_usd for r in usage if r.cost_usd is not None]
             if usage and len(known) == len(usage):
                 branch.spent_usd += sum(known, Decimal(0))

@@ -150,18 +150,18 @@ def test_a_rate_limit_that_outlasts_its_retries_fails_and_can_still_be_resumed(
     keys: list[str] = []
     waits: list[float] = []
 
-    async def limited_for_three(request: GenerationRequest) -> GenerationResult:
+    async def limited_for_six(request: GenerationRequest) -> GenerationResult:
         keys.append(request.call_key)
-        if len(keys) <= 3:
+        if len(keys) <= 6:
             raise ProviderError("rate limit", billing="not_billed", retryable=True)
         return await original(request)
 
-    app.llm.generate = limited_for_three  # type: ignore[method-assign]
+    app.llm.generate = limited_for_six  # type: ignore[method-assign]
     app.services.paid.pause = waits.append
     run = app.start()
     app.drain()
     assert app.branch(run)["status"] == "failed"
-    assert len(keys) == 3 and waits == [2.0, 4.0]
+    assert len(keys) == 6 and waits == [5.0, 10.0, 20.0, 40.0, 60.0]
 
     app.web.resume(app.branch(run)["id"])
     app.drain()

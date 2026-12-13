@@ -102,6 +102,10 @@ make live-smoke PROVIDER=anthropic
 make live-smoke PROVIDER=anthropic MODEL=claude-sonnet-5-5 CONFIRM=1
 ```
 
+When Google answers with an error such as 503 or 429 it does not bill the request, so the app retries
+it by itself for about two minutes, without using a model turn. Other failures that might have been
+billed stop the run and wait for you to authorise the retry.
+
 A provider probe reads its key from the shell that launches it, not from `.env` by itself. Load
 the file first with `set -a; . ./.env; set +a`. Use `PROVIDER=sarvam` or
 `PROVIDER=elevenlabs` for synthesis and transcription. Set `SMOKE_VOICE_ID` for ElevenLabs.
