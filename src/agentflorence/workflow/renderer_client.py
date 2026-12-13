@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from agentflorence.core.errors import AgentFlorenceError, CorruptArtifactError
+from agentflorence.observability.paid_call import bound_timeout
 
 
 class RendererUnavailableError(AgentFlorenceError):
@@ -23,11 +24,16 @@ class HttpRenderer:
         self._retries = retries
         self._pause_s = pause_s
 
-    def _send(self, method: str, path: str, **kw: Any) -> httpx.Response:
+    def _send(
+        self, method: str, path: str, *, deadline: float = float("inf"), **kw: Any
+    ) -> httpx.Response:
         # Rendering costs nothing, so an unreachable renderer is retried before giving up.
         for attempt in range(self._retries):
+            timeout = bound_timeout(min(60.0, deadline - time.monotonic()))
+            if timeout <= 0:
+                raise RendererJobError("the render job passed its deadline")
             try:
-                response = self._http.request(method, path, **kw)
+                response = self._http.request(method, path, timeout=timeout, **kw)
                 response.raise_for_status()
                 return response
             except httpx.TransportError as error:
@@ -35,7 +41,12 @@ class HttpRenderer:
                     raise RendererUnavailableError(
                         f"the renderer is unavailable ({type(error).__name__})"
                     ) from error
-                time.sleep(self._pause_s * 2**attempt)
+                time.sleep(
+                    max(
+                        0,
+                        bound_timeout(min(self._pause_s * 2**attempt, deadline - time.monotonic())),
+                    )
+                )
             except httpx.HTTPStatusError as error:
                 raise RendererJobError(
                     f"the renderer refused the request: {error.response.text[:300]}"
@@ -48,15 +59,15 @@ class HttpRenderer:
         return digest
 
     def run_job(self, manifest: dict[str, Any], deadline_s: float) -> dict[str, Any]:
-        job_id = self._send("POST", "/jobs", json=manifest).json()["id"]
         deadline = time.monotonic() + deadline_s
+        job_id = self._send("POST", "/jobs", deadline=deadline, json=manifest).json()["id"]
         while time.monotonic() < deadline:
-            job: dict[str, Any] = self._send("GET", f"/jobs/{job_id}").json()
+            job: dict[str, Any] = self._send("GET", f"/jobs/{job_id}", deadline=deadline).json()
             if job["status"] == "done":
                 return job
             if job["status"] == "failed":
                 return {**job, "report": {"passed": False, "gates": []}, "artifacts": {}}
-            time.sleep(0.2)
+            time.sleep(max(0, min(0.2, deadline - time.monotonic())))
         raise RendererJobError("the render job passed its deadline")
 
     def fetch(self, digest: str) -> bytes:

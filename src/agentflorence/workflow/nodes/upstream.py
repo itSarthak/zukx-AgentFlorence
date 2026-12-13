@@ -16,9 +16,16 @@ from agentflorence.audio.fake import wav_seconds
 from agentflorence.audio.verify import GateOutcome, check_duration, check_transcript
 from agentflorence.core.plan import Critique, Plan, canonical_json
 from agentflorence.core.run_config import StepName, VoiceSettings
-from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall
+from agentflorence.observability.paid_call import (
+    CallContext,
+    Outcome,
+    PaidCall,
+    bound_timeout,
+    current_dispatch,
+)
 from agentflorence.observability.spans import Span
 from agentflorence.storage import models
+from agentflorence.storage.queue import lock_branch
 from agentflorence.storage.versions import add_narration, add_plan_version
 from agentflorence.workflow.context import BranchContext, StepLLM, load_branch, version_of
 from agentflorence.workflow.services import Services
@@ -116,6 +123,7 @@ def critique(services: Services, state: RunState) -> dict[str, Any]:
         )
         digest = services.artifacts.put(canonical_json(revised), "application/json")
         with services.sessions.begin() as session:
+            lock_branch(session, branch.branch_id)
             version = add_plan_version(session, branch.branch_id, digest, "model")
     return {"plan_version_id": version.id, "critique_hash": critique_hash}
 
@@ -155,7 +163,8 @@ def synthesize(
     def invoke() -> Outcome:
         import asyncio
 
-        speech = asyncio.run(tts.synthesize(request))
+        dispatched = request.model_copy(update={"call_key": current_dispatch().call_key})
+        speech = asyncio.run(asyncio.wait_for(tts.synthesize(dispatched), bound_timeout(600.0)))
         body = {
             "wav": base64.b64encode(speech.wav).decode(),
             "characters": speech.characters,
@@ -171,7 +180,7 @@ def synthesize(
             provider=tts.name,
             model=voice.model or voice.provider,
             request=request.model_dump_json(exclude={"correlation_id", "call_key"}).encode(),
-            quote=tts.quote(request),
+            quote=lambda: tts.quote(request),
         ),
         invoke,
     )
@@ -190,7 +199,9 @@ def transcribe(
     def invoke() -> Outcome:
         import asyncio
 
-        transcript = asyncio.run(stt.transcribe(audio, "en-IN"))
+        transcript = asyncio.run(
+            asyncio.wait_for(stt.transcribe(audio, "en-IN"), bound_timeout(600.0))
+        )
         return Outcome(
             response=transcript.model_dump_json().encode(),
             usage=[(transcript_usage(voice.provider, seconds), stt.price_ref)],
@@ -203,7 +214,7 @@ def transcribe(
             provider=stt.name,
             model=voice.provider,
             request=audio_hash.encode(),
-            quote=stt.quote(seconds),
+            quote=lambda: stt.quote(seconds),
         ),
         invoke,
     )
@@ -214,6 +225,7 @@ def record_gates(
     services: Services, attempt_id: str, outcomes: list[GateOutcome], artifact_hash: str
 ) -> None:
     with services.sessions.begin() as session:
+        lock_branch(session, session.get_one(models.Attempt, attempt_id).branch_id)
         for outcome in outcomes:
             problems = [{"message": outcome.reason}] if outcome.reason else []
             session.add(
@@ -258,6 +270,7 @@ def narration(services: Services, state: RunState) -> dict[str, Any]:
         timings = {"duration": duration, "words": [w.model_dump() for w in words]}
         timings_hash = services.artifacts.put(canonical_json(timings), "application/json")
         with services.sessions.begin() as session:
+            lock_branch(session, branch.branch_id)
             row = add_narration(
                 session,
                 branch_id=branch.branch_id,

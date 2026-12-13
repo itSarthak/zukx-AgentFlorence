@@ -5,6 +5,11 @@ models and voices on quality, cost, tokens and time.
 
 ## Architecture
 
+The web UI and notebook use the same FastAPI commands. The worker claims jobs from Postgres and
+advances a LangGraph thread with Postgres checkpoints. The call journal records each request before
+dispatch and supplies completed responses during replay. The isolated renderer generates frames and
+video. Content-addressed artifacts hold the inputs and outputs.
+
 ## Prerequisites
 
 Git, make, Docker with Compose (give the VM at least 8 GB). To run tests on the host you also need
@@ -39,10 +44,20 @@ remains the record.
 Paste an article and start. Pick an angle, edit and approve the script, then watch the video and rate
 it. Every step shows its time, cost and tokens; a figure the provider did not report reads "unknown".
 
+Before starting, set the maximum cost, model turns and working minutes. Time waiting for a decision
+or a worker is excluded from working time. The run shows which limit stopped a branch.
+
+Cancel suspends a queued, running or waiting branch. Resume continues a cancelled or failed branch
+from its checkpoint; after a failure, the call that failed is sent again and completed calls are not. An in-flight request may finish after cancellation, and its outcome is still
+recorded. A restarted worker reclaims an abandoned job after its lease expires (within 30 seconds
+of the last heartbeat). If the outcome of a paid request is unknown, **Authorize retry** permits a
+new attempt under the same limits. The original request may have been billed.
+
 ## Notebook
 
 Open `01_run_and_compare.ipynb` from the Jupyter address (token from `.env`). It does the same things
-with the same commands, on the same runs.
+with the same commands, on the same runs. Set limits in the configuration cell. Use the final
+control cells to inspect the stop reason, cancel, resume or authorize a retry.
 
 ## Tests
 
@@ -53,6 +68,8 @@ make lint         # ruff, mypy, import rules, UI and renderer checks
 make e2e-mock     # a mock article to a real MP4
 make e2e-parity   # the notebook and web clients see identical figures
 make e2e-gates    # the real gates block a bad scene and the fixed one is delivered
+make e2e-limits   # a priced stand-in is blocked before dispatch
+make e2e-recovery # restart during production and replay the finished journaled call
 make isolation    # starts the stack; the renderer reaches no network, database or secret
 ```
 

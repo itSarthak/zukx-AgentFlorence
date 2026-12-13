@@ -2,19 +2,26 @@
 
 import time
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from agentflorence.core.errors import ProviderError, UnknownOutcomeError
+from agentflorence.core.errors import (
+    LimitReachedError,
+    PriceMissingError,
+    ProviderError,
+    UnknownOutcomeError,
+)
 from agentflorence.core.money import Money
 from agentflorence.core.ports import ArtifactStore
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.cost import PriceList
 from agentflorence.observability.logging import get_logger, redact
 from agentflorence.storage.ledger import Ledger, UsageRecord
+from agentflorence.storage.queue import CancelledError, LeaseLostError
 
 log = get_logger("paid_call")
 
@@ -51,7 +58,7 @@ class PaidCall:
     provider: str
     model: str
     request: bytes
-    quote: Money
+    quote: Money | Callable[[], Money]
     # Free local work (rendering) may simply be done again after a failure or a crash.
     repeatable: bool = False
 
@@ -65,6 +72,30 @@ class Outcome:
     provider_request_id: str | None = None
     latency_ms: int | None = None
     media_type: str = "application/json"
+
+
+@dataclass(frozen=True)
+class Dispatch:
+    call_key: str
+    deadline_at: float
+
+    def remaining_s(self) -> float:
+        return max(0, self.deadline_at - time.monotonic())
+
+
+_active_dispatch: ContextVar[Dispatch | None] = ContextVar("active_dispatch", default=None)
+
+
+def current_dispatch() -> Dispatch:
+    dispatch = _active_dispatch.get()
+    if dispatch is None:
+        raise RuntimeError("no journaled dispatch is active")
+    return dispatch
+
+
+def bound_timeout(seconds: float) -> float:
+    dispatch = _active_dispatch.get()
+    return min(seconds, dispatch.remaining_s()) if dispatch is not None else seconds
 
 
 class PaidCaller:
@@ -83,8 +114,6 @@ class PaidCaller:
         self.clock = clock
 
     def call(self, spec: PaidCall, invoke: Callable[[], Outcome]) -> bytes:
-        quote = spec.quote
-        rate = Decimal(1) if quote.currency == "USD" else self.fx.get(quote.currency)
         # Stored before anything is sent, so the trace can show what was asked even if it fails.
         request_hash = self.artifacts.put(spec.request, "text/plain; charset=utf-8")
         begun = self.ledger.begin(
@@ -95,20 +124,45 @@ class PaidCaller:
             provider=spec.provider,
             model=spec.model,
             request_hash=request_hash,
-            quote_usd=quote.amount / rate if rate else Decimal(0),
+            quote_usd=lambda: self._quote_usd(spec),
             repeatable=spec.repeatable,
         )
         if begun.replay_hash is not None:
             return self.artifacts.get(begun.replay_hash)
 
+        self.ledger.check_dispatch(spec.context.branch_id)
         sent_at = self.clock()
         started = time.monotonic()
+        dispatch = Dispatch(begun.call_key, begun.deadline_at)
+        if not dispatch.remaining_s():
+            self.ledger.finish(
+                begun.call_id,
+                status="failed",
+                usage=[],
+                billed=False,
+                latency_ms=0,
+                error={
+                    "message": "the working time limit expired before dispatch",
+                    "billing": "not_billed",
+                },
+            )
+            raise LimitReachedError("max_minutes", "the working time limit was reached")
+        token = _active_dispatch.set(dispatch)
         try:
             outcome = invoke()
+        except (CancelledError, LeaseLostError):
+            raise
         except ProviderError as error:
             self._failed(begun.call_id, error, sent_at, started)
             if error.outcome_unknown:
-                raise UnknownOutcomeError(error.message, call_id=begun.call_id) from error
+                raise UnknownOutcomeError(
+                    self._unknown_reason(dispatch, redact(error.message)),
+                    call_id=begun.call_id,
+                ) from error
+            if not dispatch.remaining_s():
+                raise LimitReachedError(
+                    "max_minutes", "the working time limit was reached during the call"
+                ) from error
             raise
         except Exception as error:
             if spec.repeatable:
@@ -120,6 +174,10 @@ class PaidCaller:
                     error={"message": redact(str(error)), "billing": "not_billed"},
                     billed=False,
                 )
+                if not dispatch.remaining_s():
+                    raise LimitReachedError(
+                        "max_minutes", "the working time limit was reached during the call"
+                    ) from error
                 raise
             # The request may have reached the provider, so it is not safe to send it again.
             self.ledger.mark_unknown(begun.call_id)
@@ -130,9 +188,13 @@ class PaidCaller:
                 error=error,
             )
             raise UnknownOutcomeError(
-                f"the call ended without an outcome ({type(error).__name__})",
+                self._unknown_reason(
+                    dispatch, f"the call ended without an outcome ({type(error).__name__})"
+                ),
                 call_id=begun.call_id,
             ) from error
+        finally:
+            _active_dispatch.reset(token)
 
         response_hash = self.artifacts.put(outcome.response, outcome.media_type)
         self.ledger.finish(
@@ -144,7 +206,24 @@ class PaidCaller:
             provider_request_id=outcome.provider_request_id,
             latency_ms=outcome.latency_ms or int((time.monotonic() - started) * 1000),
         )
+        if not dispatch.remaining_s():
+            raise LimitReachedError(
+                "max_minutes", "the working time limit was reached during the call"
+            )
         return outcome.response
+
+    @staticmethod
+    def _unknown_reason(dispatch: Dispatch, message: str) -> str:
+        if not dispatch.remaining_s():
+            return f"the working time limit was reached and {message}"
+        return message
+
+    def _quote_usd(self, spec: PaidCall) -> Decimal | None:
+        quote = spec.quote() if callable(spec.quote) else spec.quote
+        rate = Decimal(1) if quote.currency == "USD" else self.fx.get(quote.currency)
+        if rate is None or not rate.is_finite() or rate <= 0 or not quote.amount.is_finite():
+            return None
+        return quote.amount / rate
 
     def _failed(
         self, call_id: str, error: ProviderError, sent_at: datetime, started: float
@@ -168,7 +247,11 @@ class PaidCaller:
     def _record(self, line: UsageLine, ref: str | None, at: datetime) -> UsageRecord:
         if ref is None:
             return UsageRecord(line, Decimal(0), "USD", Decimal(0), None, None)
-        cost = self.prices.cost(ref, line, at, self.fx)
+        try:
+            cost = self.prices.cost(ref, line, at, self.fx)
+        except PriceMissingError:
+            # Settlement must preserve a known outcome even if its usage cannot be priced.
+            return UsageRecord(line, None, None, None, None, None)
         return UsageRecord(
             line,
             cost.cost_native,

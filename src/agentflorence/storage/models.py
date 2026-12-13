@@ -300,6 +300,7 @@ class Job(Base):
     experiment_id: Mapped[str] = fk("experiment.id")
     branch_id: Mapped[str] = fk("branch.id")
     status: Mapped[str] = mapped_column(default="queued", index=True)
+    cancel_requested: Mapped[bool] = mapped_column(server_default=text("false"))
     lease_owner: Mapped[str | None]
     lease_expires_at: Mapped[datetime | None]
     heartbeat_at: Mapped[datetime | None]

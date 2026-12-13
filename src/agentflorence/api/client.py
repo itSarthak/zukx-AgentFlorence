@@ -120,6 +120,18 @@ class ApiClient(BaseClient):
         edits = {"plan": plan, "theme": theme, "voice": voice}
         return self._decide(pause_id, input_hash, "approve", edits)
 
+    def cancel(self, branch_id: str) -> dict[str, str]:
+        result: dict[str, str] = self._json("POST", f"/api/branches/{branch_id}/cancel", json={})
+        return result
+
+    def resume(self, branch_id: str) -> dict[str, str]:
+        result: dict[str, str] = self._json("POST", f"/api/branches/{branch_id}/resume", json={})
+        return result
+
+    def authorize_retry(self, call_id: str) -> dict[str, str]:
+        result: dict[str, str] = self._json("POST", f"/api/calls/{call_id}/retry", json={})
+        return result
+
     def rate(self, branch_id: str, rating: int, note: str = "") -> dict[str, Any]:
         body = {"rating": rating, "note": note}
         result: dict[str, Any] = self._json("PUT", f"/api/branches/{branch_id}/rating", json=body)
@@ -136,13 +148,16 @@ class ApiClient(BaseClient):
         params = {"run": run_id, "after": after, "follow": "false"}
         return self._parse_events(self._request("GET", "/api/events", params=params).text)
 
-    def wait_for(self, run_id: str, status: str, timeout: float = 900) -> dict[str, Any]:
-        """Return the run once any of its branches reaches the status."""
+    def wait_for(
+        self, run_id: str, status: str, timeout: float = 900, *, stop_at: tuple[str, ...] = ()
+    ) -> dict[str, Any]:
+        """Return the run on the requested status or an explicitly selected interruption."""
+        targets = (status, *stop_at)
         deadline = time.monotonic() + timeout
         seen = 0
         while True:
             run = self.inspect(run_id)
-            if any(b["status"] == status for b in run["branches"]):
+            if any(b["status"] in targets for b in run["branches"]):
                 return run
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"no branch of run {run_id} reached {status!r}")
@@ -154,7 +169,7 @@ class ApiClient(BaseClient):
                     if line.startswith("data: "):
                         event = json.loads(line[6:])
                         seen = event["id"]
-                        if event["status"] == status:
+                        if event["status"] in targets:
                             break
                     if time.monotonic() >= deadline:
                         break

@@ -227,18 +227,18 @@ calls, JSON and CSV hold the same figures.
 
 ### Tests for User Story 4
 
-- [ ] T101 [P] [US4] Write `tests/integration/test_limits.py`: a call is admitted only if spent + reserved + quote is within the cost limit, a turn and working time remain; two concurrent admissions cannot share one budget; unknown usage counts at the quoted maximum for enforcement only; no finite quote means no dispatch; shared steps have their own limits; time paused or queued is not counted (FR-038)
-- [ ] T102 [P] [US4] Write `tests/integration/test_recovery.py`: kill the worker before intent, after intent, after send, after outcome and before checkpoint; finished calls never repeat; an unanswered call blocks the branch until authorised; an unavailable renderer is retried then fails with a reason without repeating paid calls (FR-040)
-- [ ] T103 [P] [US4] Write `tests/integration/test_leases.py`: expired lease is reclaimed, a stale fence token is refused, a pause survives a full restart with the same content, cancel and resume work
+- [X] T101 [P] [US4] Write `tests/integration/test_limits.py`: a call is admitted only if spent + reserved + quote is within the cost limit, a turn and working time remain; two concurrent admissions cannot share one budget; unknown usage counts at the quoted maximum for enforcement only; no finite quote means no dispatch; shared steps have their own limits; time paused or queued is not counted (FR-038)
+- [X] T102 [P] [US4] Write `tests/integration/test_recovery.py`: kill the worker before intent, after intent, after send, after outcome and before checkpoint; finished calls never repeat; an unanswered call blocks the branch until authorised; an unavailable renderer is retried then fails with a reason without repeating paid calls (FR-040)
+- [X] T103 [P] [US4] Write `tests/integration/test_leases.py`: expired lease is reclaimed, a stale fence token is refused, a pause survives a full restart with the same content, cancel and resume work
 
 ### Implementation for User Story 4
 
-- [ ] T104 [US4] Add leases, heartbeats and fence tokens to `src/agentflorence/storage/queue.py` and `src/agentflorence/workflow/worker.py`
-- [ ] T105 [US4] Add reservations, settlement and limit checks with stop reasons to `src/agentflorence/storage/ledger.py` and `src/agentflorence/observability/paid_call.py`
-- [ ] T106 [US4] Implement `stopped_limit`, `blocked_unknown_call`, `cancelled` transitions, in-flight deadlines and authorised retry as a new call key in `src/agentflorence/workflow/graph.py` and `src/agentflorence/storage/ledger.py`
-- [ ] T107 [US4] Add cancel, resume and retry routes in `src/agentflorence/api/routes/control.py` and `cancel`, `resume`, `authorize_retry` to `src/agentflorence/api/client.py` (FR-013)
-- [ ] T108 [US4] Add limit inputs, stop reason, blocked-call notice and controls to `ui/src/features/run/` and `notebooks/01_run_and_compare.ipynb`
-- [ ] T109 [US4] Add `e2e-limits` and `e2e-recovery` targets to `Makefile`, update `README.md`, run `make test lint e2e-limits e2e-recovery`, commit
+- [X] T104 [US4] Add leases, heartbeats and fence tokens to `src/agentflorence/storage/queue.py` and `src/agentflorence/workflow/worker.py`
+- [X] T105 [US4] Add reservations, settlement and limit checks with stop reasons to `src/agentflorence/storage/ledger.py` and `src/agentflorence/observability/paid_call.py`
+- [X] T106 [US4] Implement `stopped_limit`, `blocked_unknown_call`, `cancelled` transitions, in-flight deadlines and authorised retry as a new call key in `src/agentflorence/workflow/graph.py` and `src/agentflorence/storage/ledger.py`
+- [X] T107 [US4] Add cancel, resume and retry routes in `src/agentflorence/api/routes/control.py` and `cancel`, `resume`, `authorize_retry` to `src/agentflorence/api/client.py` (FR-013)
+- [X] T108 [US4] Add limit inputs, stop reason, blocked-call notice and controls to `ui/src/features/run/` and `notebooks/01_run_and_compare.ipynb`
+- [X] T109 [US4] Add `e2e-limits` and `e2e-recovery` targets to `Makefile`, update `README.md`, run `make test lint e2e-limits e2e-recovery`, commit
 
 **Checkpoint**: real paid calls may now be made.
 

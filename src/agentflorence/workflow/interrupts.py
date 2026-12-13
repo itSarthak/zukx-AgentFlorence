@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from agentflorence.core.plan import Angles, canonical_json
 from agentflorence.storage import models
+from agentflorence.storage.queue import lock_branch
 from agentflorence.storage.versions import add_plan_version
 from agentflorence.workflow.services import Services
 from agentflorence.workflow.state import RunState
@@ -25,6 +26,7 @@ def wait_for_decision(
     """Record the pause once, then stop until the user's decision is supplied."""
     checkpoint = config.get("configurable", {}).get("checkpoint_id")
     with services.sessions.begin() as session:
+        lock_branch(session, branch_id)
         pause = session.scalar(
             select(models.Pause).where(
                 models.Pause.branch_id == branch_id,
@@ -71,6 +73,7 @@ def approval_pause(services: Services, state: RunState, config: RunnableConfig) 
     if decision.get("plan"):
         digest = services.artifacts.put(canonical_json(decision["plan"]), "application/json")
         with services.sessions.begin() as session:
+            lock_branch(session, branch_id)
             plan_version_id = add_plan_version(session, branch_id, digest, "user").id
     return {
         "plan_version_id": plan_version_id,

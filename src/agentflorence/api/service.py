@@ -24,6 +24,7 @@ from agentflorence.core.run_config import (
 from agentflorence.core.themes import list_themes
 from agentflorence.observability.aggregate import branch_metrics
 from agentflorence.storage import models, versions
+from agentflorence.storage.ledger import authorize_failed, authorize_unknown, blocked_call
 from agentflorence.storage.queue import enqueue
 from agentflorence.storage.status import set_status
 
@@ -214,6 +215,9 @@ def _branch_view(
         "repetition": branch.repetition,
         "status": branch.status,
         "stop_reason": branch.stop_reason,
+        "blocked_call_id": blocked_call(session, branch.id)
+        if branch.status == "blocked_unknown_call"
+        else None,
         "rating": branch.rating,
         "rating_note": branch.rating_note,
         "assistance": branch.assistance,
@@ -359,6 +363,8 @@ def decide(
             raise ConflictError("the content changed since it was shown; reload and decide again")
         accepted = _check_decision(deps, session, pause, decision, edits)
         branch = session.get_one(models.Branch, pause.branch_id, with_for_update=True)
+        if branch.status not in {"running", "waiting"}:
+            raise ConflictError("resume the branch before deciding on this pause")
         edit_hash = hashlib.sha256(canonical_json(accepted)).hexdigest() if accepted else None
         session.add(
             models.Approval(
@@ -378,6 +384,67 @@ def decide(
         set_status(session, branch, "queued")
         enqueue(session, branch.experiment_id, branch.id)
         return result
+
+
+def _locked_branch(session: Session, branch_id: str) -> models.Branch:
+    branch = session.get(models.Branch, branch_id, with_for_update=True)
+    if branch is None:
+        raise NotFoundError("no such branch")
+    return branch
+
+
+def cancel(deps: ApiDeps, branch_id: str) -> dict[str, str]:
+    with deps.sessions.begin() as session:
+        branch = _locked_branch(session, branch_id)
+        if branch.status == "cancelled":
+            return {"branch_id": branch_id, "status": branch.status}
+        if branch.status not in {"queued", "running", "waiting", "blocked_unknown_call"}:
+            raise ConflictError("the branch cannot be cancelled in its current state")
+        job = session.scalar(
+            select(models.Job)
+            .where(models.Job.branch_id == branch_id, models.Job.status.in_(("queued", "running")))
+            .with_for_update()
+        )
+        if job is not None:
+            if job.status == "queued":
+                job.status = "done"
+            else:
+                job.cancel_requested = True
+        set_status(session, branch, "cancelled")
+        return {"branch_id": branch_id, "status": branch.status}
+
+
+def _requeue(session: Session, branch: models.Branch) -> dict[str, str]:
+    set_status(session, branch, "queued")
+    enqueue(session, branch.experiment_id, branch.id)
+    return {"branch_id": branch.id, "status": branch.status}
+
+
+def resume(deps: ApiDeps, branch_id: str) -> dict[str, str]:
+    with deps.sessions.begin() as session:
+        branch = _locked_branch(session, branch_id)
+        if branch.status == "queued":
+            return {"branch_id": branch_id, "status": branch.status}
+        if branch.status not in {"cancelled", "failed"}:
+            raise ConflictError("only a cancelled or failed branch can be resumed")
+        if branch.status == "failed":
+            authorize_failed(session, branch.id)
+        return _requeue(session, branch)
+
+
+def authorize_retry(deps: ApiDeps, call_id: str) -> dict[str, str]:
+    with deps.sessions.begin() as session:
+        call = session.get(models.Call, call_id)
+        if call is None:
+            raise NotFoundError("no such call")
+        branch = _locked_branch(session, call.branch_id)
+        session.refresh(call)
+        if call.retry_authorized:
+            return {"branch_id": branch.id, "status": branch.status}
+        if branch.status != "blocked_unknown_call" or blocked_call(session, branch.id) != call_id:
+            raise ConflictError("the call is not awaiting retry authorization")
+        authorize_unknown(branch, call)
+        return _requeue(session, branch)
 
 
 def rate(deps: ApiDeps, branch_id: str, rating: int, note: str) -> dict[str, Any]:

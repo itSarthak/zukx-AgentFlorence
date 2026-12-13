@@ -2,7 +2,7 @@ PG_IMAGE := postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f
 TEST_PG := agentflorence-testdb
 export TEST_DATABASE_URL ?= postgresql+psycopg://agentflorence:agentflorence@127.0.0.1:55432/agentflorence
 
-.PHONY: setup testdb testdb-stop test test-py test-renderer test-ui lint up down e2e-mock e2e-parity e2e-gates isolation
+.PHONY: setup testdb testdb-stop test test-py test-renderer test-ui lint up down e2e-mock e2e-parity e2e-gates e2e-limits e2e-recovery isolation
 
 setup:
 	uv sync
@@ -57,6 +57,12 @@ e2e-parity: testdb
 
 e2e-gates: testdb
 	uv run pytest tests/integration/test_e2e_gates.py -m e2e
+
+e2e-limits: testdb
+	uv run pytest tests/integration/test_e2e_limits.py -m e2e
+
+e2e-recovery: testdb
+	uv run pytest tests/integration/test_e2e_recovery.py -m e2e
 
 # Builds and starts the whole stack, then probes the renderer container from inside.
 isolation:

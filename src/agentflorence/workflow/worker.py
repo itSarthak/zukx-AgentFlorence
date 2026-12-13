@@ -4,16 +4,16 @@ import socket
 import time
 import uuid
 from collections.abc import Callable
+from threading import Event, Thread
 from typing import Literal
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from agentflorence.core.errors import AgentFlorenceError, LimitReachedError, UnknownOutcomeError
 from agentflorence.observability.aggregate import TERMINAL
-from agentflorence.observability.logging import get_logger
+from agentflorence.observability.logging import get_logger, redact
 from agentflorence.storage import models
-from agentflorence.storage.queue import Claim, Queue
-from agentflorence.storage.status import set_status
+from agentflorence.storage.queue import LEASE, CancelledError, Claim, LeaseLostError, Queue, claimed
 
 log = get_logger("worker")
 
@@ -39,16 +39,32 @@ class Worker:
         claim = self.queue.claim(self.name)
         if claim is None:
             return False
-        self._set(claim, "running")
+        stop = Event()
+        heartbeat = Thread(target=self._heartbeat, args=(claim, stop), daemon=True)
+        heartbeat.start()
         try:
-            result = self._advance(claim.branch_id)
+            with claimed(claim):
+                status, reason = self._run(claim)
+            finished = self.queue.finish(claim, status, reason)
+        finally:
+            stop.set()
+            heartbeat.join()
+        if finished and self._ended and self._status(claim) in TERMINAL:
+            self._ended(claim)
+        return True
+
+    def _run(self, claim: Claim) -> tuple[str | None, str | None]:
+        try:
+            return self._advance(claim.branch_id), None
+        except (CancelledError, LeaseLostError):
+            return None, None
         except LimitReachedError as error:
-            self._set(claim, "stopped_limit", error.message)
+            return "stopped_limit", error.message
         except UnknownOutcomeError as error:
-            self._set(claim, "blocked_unknown_call", error.message)
+            return "blocked_unknown_call", error.message
         except Exception as error:
             reason = (
-                error.message
+                redact(error.message)
                 if isinstance(error, AgentFlorenceError)
                 else f"internal error ({type(error).__name__})"
             )
@@ -58,25 +74,24 @@ class Worker:
                 correlation_id=claim.job_id,
                 error=error,
             )
-            self._set(claim, "failed", reason)
-        else:
-            self._set(claim, result)
-        self.queue.finish(claim.job_id)
-        if self._ended and self._status(claim) in TERMINAL:
-            self._ended(claim)
-        return True
+            return "failed", reason
+
+    def _heartbeat(self, claim: Claim, stop: Event) -> None:
+        while not stop.wait(LEASE.total_seconds() / 3):
+            try:
+                if not self.queue.heartbeat(claim):
+                    return
+            except Exception as error:
+                log.error(
+                    "worker heartbeat failed",
+                    operation="worker.heartbeat",
+                    correlation_id=claim.job_id,
+                    error=error,
+                )
 
     def _status(self, claim: Claim) -> str:
         with self._sessions() as session:
             return session.get_one(models.Branch, claim.branch_id).status
-
-    def _set(self, claim: Claim, status: str, reason: str | None = None) -> None:
-        with self._sessions.begin() as session:
-            branch = session.get_one(models.Branch, claim.branch_id, with_for_update=True)
-            # A decision can arrive between the pause and this write and queue the branch again.
-            if status == "waiting" and branch.status == "queued":
-                return
-            set_status(session, branch, status, reason)
 
     def run_forever(self, idle_s: float = 0.5) -> None:
         while True:

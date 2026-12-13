@@ -23,6 +23,8 @@ beforeEach(() => {
       headers: (init.headers ?? {}) as Record<string, string>,
     });
     const reply = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
+    if (path === "/api/config/schema") return reply({ defaults: { limits: { max_cost_usd: "5", max_turns: 40, max_minutes: 30 } } });
+    if (path === "/api/branches/b1/cancel") current = run(branch({ status: "cancelled" }));
     if (path === "/api/models") return reply([{ id: "fake-writer-good", ready: true }]);
     if (path === "/api/themes") return reply([{ name: "manim-style-ui", version: "v1", ready: true }]);
     if (path === "/api/runs" && method === "GET") return reply([]);
@@ -54,14 +56,27 @@ describe("run screens", () => {
     show();
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Article"), "One idea.");
+    await user.type(screen.getByLabelText("Maximum model turns"), "12");
     await user.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(changes()).toHaveLength(1));
     expect(changes()[0]).toMatchObject({
       method: "POST",
       path: "/api/runs",
-      body: { article: "One idea.", config: { models: ["fake-writer-good"], mode: "single" } },
+      body: { article: "One idea.", config: { models: ["fake-writer-good"], mode: "single", limits: { max_turns: 12 } } },
       headers: { "X-AgentFlorence-Client": "web" },
     });
+  });
+
+  it("uses the same branch control and retry endpoints as the notebook", async () => {
+    current = run(branch({ status: "blocked_unknown_call", blocked_call_id: "c1" }));
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Authorize retry" }));
+    await waitFor(() => expect(changes()[0]?.path).toBe("/api/calls/c1/retry"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(changes()[1]?.path).toBe("/api/branches/b1/cancel"));
+    await user.click(await screen.findByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(changes()[2]?.path).toBe("/api/branches/b1/resume"));
   });
 
   it("picks an angle against the hash that was shown", async () => {

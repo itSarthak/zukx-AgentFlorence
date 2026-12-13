@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from agentflorence.observability.mlflow_export import MlflowSink, Sink, export_run
 from agentflorence.storage import models
-from agentflorence.storage.queue import Claim
+from agentflorence.storage.queue import Claim, lock_branch
 from agentflorence.workflow import interrupts
 from agentflorence.workflow.graph import build_graph
 from agentflorence.workflow.nodes import production, upstream
@@ -18,8 +18,13 @@ from agentflorence.workflow.worker import Result, Worker
 
 
 def _nodes(services: Services) -> dict[str, Any]:
+    def verify_owner(state: RunState) -> None:
+        with services.sessions.begin() as session:
+            lock_branch(session, state["branch_id"])
+
     def plain(function: Any) -> Any:
         def node(state: RunState) -> Any:
+            verify_owner(state)
             return function(services, state)
 
         return node
@@ -27,11 +32,13 @@ def _nodes(services: Services) -> dict[str, Any]:
     def pausing(function: Any) -> Any:
         # LangGraph passes the config to a node whose signature asks for it by name.
         def node(state: RunState, config: RunnableConfig) -> Any:
+            verify_owner(state)
             return function(services, state, config)
 
         return node
 
     def nothing(state: RunState) -> dict[str, Any]:
+        verify_owner(state)
         return {}
 
     return {
@@ -68,24 +75,28 @@ class Runner:
             experiment = session.get_one(models.Experiment, branch.experiment_id)
         config: RunnableConfig = {"configurable": {"thread_id": branch.thread_id}}
         snapshot = self.graph.get_state(config)
-        waiting = self._pause_ids(snapshot)
-        payload: Any
+        payload: Any = None
         if not snapshot.values:
             payload = RunState(
                 experiment_id=experiment.id,
                 branch_id=branch.id,
                 parts=parts_for(experiment.mode, branch.kind),
             )
-        elif waiting:
-            decision = self._decision(waiting[0])
-            if decision is None:
-                return "waiting"
-            payload = Command(resume=decision)
-        else:
-            payload = None  # continue from the last completed step
-        self.graph.invoke(payload, config)
-        if self._pause_ids(self.graph.get_state(config)):
-            return "waiting"
+        waiting = self._pause_ids(snapshot)
+        resumed: set[str] = set()
+        while True:
+            if waiting:
+                pause_id = waiting[0]
+                decision = self._decision(pause_id)
+                if decision is None or pause_id in resumed:
+                    return "waiting"
+                resumed.add(pause_id)
+                payload = Command(resume=decision)
+            self.graph.invoke(payload, config, durability="sync")
+            waiting = self._pause_ids(self.graph.get_state(config))
+            if not waiting:
+                break
+            # The decision may have committed before the worker checkpointed the pause.
         return "done" if branch.kind == "shared" else "delivered"
 
     @staticmethod

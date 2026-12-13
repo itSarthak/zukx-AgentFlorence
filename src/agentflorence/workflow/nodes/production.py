@@ -26,7 +26,7 @@ from agentflorence.core.numbers import numbers_in
 from agentflorence.core.plan import Plan, canonical_json
 from agentflorence.core.run_config import StepName
 from agentflorence.core.usage import UsageLine
-from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall
+from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall, bound_timeout
 from agentflorence.observability.spans import Span
 from agentflorence.providers.base import (
     GenerationResult,
@@ -36,6 +36,7 @@ from agentflorence.providers.base import (
     ToolResultPart,
 )
 from agentflorence.storage import models
+from agentflorence.storage.queue import lock_branch
 from agentflorence.storage.versions import frozen_narration
 from agentflorence.workflow.context import BranchContext, StepLLM, load_branch, version_of
 from agentflorence.workflow.services import Services
@@ -77,7 +78,7 @@ def render_job(
     def invoke() -> Outcome:
         for digest in inputs:
             services.renderer.upload(services.artifacts.get(digest))
-        job = services.renderer.run_job(manifest, RENDER_DEADLINE_S)
+        job = services.renderer.run_job(manifest, bound_timeout(RENDER_DEADLINE_S))
         outputs: dict[str, Any] = {}
         produced = job.get("artifacts", {})
         if "video" in produced:
@@ -126,6 +127,7 @@ def _record_gates(
     stills: list[str],
 ) -> None:
     with services.sessions.begin() as session:
+        lock_branch(session, session.get_one(models.Attempt, attempt_id).branch_id)
         for gate in report.get("gates", []):
             detail = dict(gate.get("detail", {}))
             if stills and gate["gate"] == "layout" and not gate["passed"]:
@@ -373,6 +375,7 @@ def _save_findings(
     services: Services, branch_id: str, attempt_id: str, number: int, notes: list[Note]
 ) -> None:
     with services.sessions.begin() as session:
+        lock_branch(session, branch_id)
         # A replay after a restart must not list the same round twice.
         earlier = (
             select(models.ReviewFinding.id)
@@ -449,6 +452,7 @@ def review(services: Services, state: RunState) -> dict[str, Any]:
                 break  # keep the last scene that passed; the findings stay open
             scene_hash = _store_scene(services, current)
             with services.sessions.begin() as session:
+                lock_branch(session, branch.branch_id)
                 for row in session.scalars(
                     select(models.ReviewFinding).where(
                         models.ReviewFinding.attempt_id == span.attempt_id,
@@ -485,6 +489,7 @@ def deliver(services: Services, state: RunState) -> dict[str, Any]:
     branch = load_branch(services, state["branch_id"])
     narration = narration_of(services, branch)
     with services.sessions.begin() as session:
+        lock_branch(session, branch.branch_id)
         experiment = session.get_one(models.Experiment, branch.experiment_id)
         existing = session.scalar(
             select(models.Video).where(models.Video.branch_id == branch.branch_id)

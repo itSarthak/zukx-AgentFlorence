@@ -29,6 +29,7 @@ export function branch(over: Partial<Branch> = {}): Branch {
     repetition: 1,
     status: "waiting",
     stop_reason: null,
+    blocked_call_id: null,
     rating: null,
     rating_note: null,
     pauses: [],

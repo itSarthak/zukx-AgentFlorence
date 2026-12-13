@@ -72,7 +72,7 @@ def build_services(settings: Settings, renderer: Renderer | None = None) -> Serv
     config = Path(settings.config_dir)
     prices = PriceList.load(config / "prices.yaml")
     registry = Registry.load(config / "models.yaml")
-    context = checkpointer(settings.database_url)
+    context = checkpointer(settings.database_url, sessions)
     return Services(
         settings=settings,
         engine=engine,

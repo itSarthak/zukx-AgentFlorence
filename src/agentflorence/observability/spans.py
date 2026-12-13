@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from agentflorence.observability.logging import get_logger, redact
 from agentflorence.storage import models
+from agentflorence.storage.queue import lock_branch
 
 log = get_logger("spans")
 
@@ -35,6 +36,7 @@ class Spans:
         """Record a step. Exceptions listed in `waiting` are pauses, not failures."""
         correlation_id = uuid.uuid4().hex
         with self._sessions.begin() as session:
+            lock_branch(session, branch_id)
             earlier = session.scalar(
                 select(func.count())
                 .select_from(models.Attempt)
@@ -70,7 +72,7 @@ class Spans:
     def _close(self, span: Span, started: float, status: str, error: dict[str, str] | None) -> None:
         elapsed = int((time.monotonic() - started) * 1000)
         with self._sessions.begin() as session:
+            branch = lock_branch(session, span.branch_id, allow_cancelled=True)
             row = session.get_one(models.Attempt, span.attempt_id)
             row.status, row.error, row.ended_at = status, error, datetime.now(UTC)
-            branch = session.get_one(models.Branch, span.branch_id, with_for_update=True)
             branch.working_ms += elapsed

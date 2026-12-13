@@ -86,6 +86,7 @@ export type Branch = {
   repetition: number;
   status: string;
   stop_reason: string | null;
+  blocked_call_id: string | null;
   rating: number | null;
   rating_note: string | null;
   pauses: Pause[];
@@ -98,6 +99,11 @@ export type Branch = {
 export type Run = { id: string; title: string; status: string; mode: string; branches: Branch[] };
 export type RunRow = { id: string; title: string; status: string; created_at: string };
 export type Model = { id: string; ready: boolean };
+export type WorkingLimits = {
+  max_cost_usd: string | number;
+  max_turns: number;
+  max_minutes: number;
+};
 export type Theme = { name: string; version: string; ready: boolean };
 
 export type HistoryRow = RunRow & {
@@ -147,6 +153,7 @@ export const artifactUrl = (hash: string) => `/api/artifacts/${hash}`;
 
 export const api = {
   models: () => request<Model[]>("GET", "/api/models"),
+  configSchema: () => request<{ defaults: { limits: WorkingLimits } }>("GET", "/api/config/schema"),
   themes: () => request<Theme[]>("GET", "/api/themes"),
   runs: () => request<HistoryRow[]>("GET", "/api/runs"),
   trace: (id: string) => request<Trace>("GET", `/api/runs/${id}/trace`),
@@ -159,6 +166,9 @@ export const api = {
       decision,
       edits,
     }),
+  cancel: (branchId: string) => request("POST", `/api/branches/${branchId}/cancel`),
+  resume: (branchId: string) => request("POST", `/api/branches/${branchId}/resume`),
+  authorizeRetry: (callId: string) => request("POST", `/api/calls/${callId}/retry`),
   rate: (branchId: string, rating: number, note: string) =>
     request("PUT", `/api/branches/${branchId}/rating`, { rating, note }),
 };

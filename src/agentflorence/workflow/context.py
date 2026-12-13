@@ -7,7 +7,13 @@ from typing import Any
 
 from agentflorence.core.plan import canonical_json
 from agentflorence.core.run_config import ModelParams, RunConfig, StepName
-from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall
+from agentflorence.observability.paid_call import (
+    CallContext,
+    Outcome,
+    PaidCall,
+    bound_timeout,
+    current_dispatch,
+)
 from agentflorence.observability.spans import Span
 from agentflorence.providers.base import (
     GenerationRequest,
@@ -105,9 +111,11 @@ class StepLLM:
         )
 
         def invoke() -> Outcome:
-            result = asyncio.run(
-                asyncio.wait_for(provider.generate(request), timeout=request.deadline)
+            deadline = bound_timeout(CALL_DEADLINE_S)
+            dispatched = request.model_copy(
+                update={"call_key": current_dispatch().call_key, "deadline": deadline}
             )
+            result = asyncio.run(asyncio.wait_for(provider.generate(dispatched), timeout=deadline))
             return Outcome(
                 response=result.model_dump_json().encode(),
                 usage=[(line, entry.price_ref) for line in result.usage],
@@ -123,7 +131,7 @@ class StepLLM:
                 provider=entry.provider,
                 model=self.model,
                 request=request.journal_bytes(),
-                quote=provider.quote(request),
+                quote=lambda: provider.quote(request),
             ),
             invoke,
         )
