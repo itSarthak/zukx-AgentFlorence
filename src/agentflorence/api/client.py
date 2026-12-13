@@ -78,6 +78,17 @@ class ApiClient(BaseClient):
         result: list[dict[str, Any]] = self._json("GET", "/api/runs")
         return result
 
+    def trace(self, run_id: str) -> dict[str, Any]:
+        result: dict[str, Any] = self._json("GET", f"/api/runs/{run_id}/trace")
+        return result
+
+    def export_run(self, run_id: str) -> dict[str, Any]:
+        result: dict[str, Any] = self._json("GET", f"/api/runs/{run_id}/export.json")
+        return result
+
+    def export_history(self) -> str:
+        return self._request("GET", "/api/history.csv").text
+
     def inspect(self, run_id: str) -> dict[str, Any]:
         result: dict[str, Any] = self._json("GET", f"/api/runs/{run_id}")
         return result

@@ -9,6 +9,7 @@ from typing import Literal
 from sqlalchemy.orm import Session, sessionmaker
 
 from agentflorence.core.errors import AgentFlorenceError, LimitReachedError, UnknownOutcomeError
+from agentflorence.observability.aggregate import TERMINAL
 from agentflorence.observability.logging import get_logger
 from agentflorence.storage import models
 from agentflorence.storage.queue import Claim, Queue
@@ -22,9 +23,15 @@ Advance = Callable[[str], Result]
 
 
 class Worker:
-    def __init__(self, sessions: sessionmaker[Session], advance: Advance) -> None:
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        advance: Advance,
+        ended: Callable[[Claim], None] | None = None,
+    ) -> None:
         self._sessions = sessions
         self._advance = advance
+        self._ended = ended
         self.queue = Queue(sessions)
         self.name = f"{socket.gethostname()}-{uuid.uuid4().hex[:6]}"
 
@@ -55,7 +62,13 @@ class Worker:
         else:
             self._set(claim, result)
         self.queue.finish(claim.job_id)
+        if self._ended and self._status(claim) in TERMINAL:
+            self._ended(claim)
         return True
+
+    def _status(self, claim: Claim) -> str:
+        with self._sessions() as session:
+            return session.get_one(models.Branch, claim.branch_id).status
 
     def _set(self, claim: Claim, status: str, reason: str | None = None) -> None:
         with self._sessions.begin() as session:

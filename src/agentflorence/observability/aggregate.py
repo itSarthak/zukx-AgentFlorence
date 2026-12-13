@@ -1,6 +1,7 @@
 """Totals come from the call journal. Unknown is reported as unknown (FR-033, FR-034)."""
 
 from collections import defaultdict
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -78,6 +79,48 @@ def _milliseconds(attempt: models.Attempt) -> int:
     if attempt.ended_at is None:
         return 0
     return int((attempt.ended_at - attempt.started_at).total_seconds() * 1000)
+
+
+TERMINAL = frozenset({"delivered", "failed", "stopped_limit", "cancelled"})
+
+
+def _covered(intervals: list[tuple[datetime, datetime]]) -> float:
+    """Seconds covered by at least one interval."""
+    total, reached = 0.0, None
+    for start, end in sorted(intervals):
+        if reached is None or start > reached:
+            total += max((end - start).total_seconds(), 0)
+            reached = end
+        elif end > reached:
+            total += (end - reached).total_seconds()
+            reached = end
+    return total
+
+
+def elapsed_times(
+    session: Session, started: datetime, branches: list[models.Branch]
+) -> tuple[int, int]:
+    """Total time, and active time: total less the time spent waiting only for the user."""
+    ids = [b.id for b in branches]
+    attempts = session.scalars(
+        select(models.Attempt).where(models.Attempt.branch_id.in_(ids))
+    ).all()
+    pauses = session.scalars(select(models.Pause).where(models.Pause.branch_id.in_(ids))).all()
+    now = datetime.now(UTC)
+    if all(b.status in TERMINAL for b in branches):
+        ends = [a.ended_at for a in attempts] + [p.resolved_at for p in pauses]
+        finished = max((e for e in ends if e), default=started)
+    else:
+        finished = now
+
+    def clip(start: datetime, end: datetime | None) -> tuple[datetime, datetime]:
+        return max(start, started), min(end or now, finished)
+
+    working = [clip(a.started_at, a.ended_at) for a in attempts]
+    paused = [clip(p.created_at, p.resolved_at) for p in pauses]
+    waiting = _covered(working + paused) - _covered(working)
+    total = max((finished - started).total_seconds(), 0)
+    return int(total * 1000), int(max(total - waiting, 0) * 1000)
 
 
 def usage_by_call(session: Session, call_ids: list[str]) -> dict[str, list[models.CallUsage]]:

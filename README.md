@@ -31,6 +31,11 @@ http://127.0.0.1:5500.
 
 ## Web UI
 
+**History** lists every run with its cost, tokens, total and active time and ratings; click a row for
+the trace of every step and call, with inputs, outputs and media. Export the history as CSV or one run
+as JSON. A copy of the timings also goes to the trace viewer on http://127.0.0.1:5500; the database
+remains the record.
+
 Paste an article and start. Pick an angle, edit and approve the script, then watch the video and rate
 it. Every step shows its time, cost and tokens; a figure the provider did not report reads "unknown".
 

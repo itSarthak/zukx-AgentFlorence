@@ -26,10 +26,6 @@ def router(deps: ApiDeps) -> APIRouter:
     def start(body: Start) -> dict[str, str]:
         return service.start(deps, body.article, body.config)
 
-    @routes.get("/runs")
-    def runs() -> list[dict[str, Any]]:
-        return service.runs(deps)
-
     @routes.get("/runs/{run_id}")
     def inspect(run_id: str) -> dict[str, Any]:
         return service.inspect(deps, run_id)

@@ -100,12 +100,56 @@ export type RunRow = { id: string; title: string; status: string; created_at: st
 export type Model = { id: string; ready: boolean };
 export type Theme = { name: string; version: string; ready: boolean };
 
+export type HistoryRow = RunRow & {
+  models: string[];
+  voice: string;
+  totals: Metrics;
+  total_time_ms: number;
+  active_time_ms: number;
+  videos: { branch_id: string; model: string; rating: number | null }[];
+};
+export type Media = { role: "audio" | "video" | "still"; artifact: string };
+export type TraceCall = {
+  id: string;
+  kind: string;
+  requested_model: string;
+  status: string;
+  latency_ms: number | null;
+  error: unknown;
+  input: unknown;
+  output: unknown;
+  media: Media[];
+  cost_usd: Metric;
+};
+export type TraceAttempt = {
+  id: string;
+  step: string;
+  ordinal: number;
+  status: string;
+  latency_ms: number | null;
+  error: { message: string } | null;
+  gates: { gate: string; passed: boolean }[];
+  findings: { severity: string; text: string; resolved: boolean }[];
+  calls: TraceCall[];
+};
+export type Trace = {
+  run: { id: string; title: string };
+  branches: {
+    id: string;
+    model: string;
+    status: string;
+    times: Record<string, number>;
+    attempts: TraceAttempt[];
+  }[];
+};
+
 export const artifactUrl = (hash: string) => `/api/artifacts/${hash}`;
 
 export const api = {
   models: () => request<Model[]>("GET", "/api/models"),
   themes: () => request<Theme[]>("GET", "/api/themes"),
-  runs: () => request<RunRow[]>("GET", "/api/runs"),
+  runs: () => request<HistoryRow[]>("GET", "/api/runs"),
+  trace: (id: string) => request<Trace>("GET", `/api/runs/${id}/trace`),
   inspect: (id: string) => request<Run>("GET", `/api/runs/${id}`),
   start: (article: string, config: Record<string, unknown>) =>
     request<{ id: string }>("POST", "/api/runs", { article, config }),

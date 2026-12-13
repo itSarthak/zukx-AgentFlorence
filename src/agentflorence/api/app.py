@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from agentflorence.api import errors
 from agentflorence.api.deps import ApiDeps
-from agentflorence.api.routes import config, events, pauses, runs
+from agentflorence.api.routes import config, events, history, pauses, runs
 from agentflorence.api.security import LocalOnly
 
 
@@ -21,7 +21,7 @@ def create_app(deps: ApiDeps | None = None, ui_dir: Path | None = None) -> FastA
         return {"status": "ok"}
 
     if deps is not None:
-        for module in (config, runs, pauses, events):
+        for module in (config, runs, pauses, events, history):
             app.include_router(module.router(deps))
     if ui_dir and ui_dir.is_dir():
         app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")

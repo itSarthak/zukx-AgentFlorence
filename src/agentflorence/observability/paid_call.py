@@ -1,6 +1,5 @@
 """The only way a model, voice, search or render call is made: journal, send once, record."""
 
-import hashlib
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -86,6 +85,8 @@ class PaidCaller:
     def call(self, spec: PaidCall, invoke: Callable[[], Outcome]) -> bytes:
         quote = spec.quote
         rate = Decimal(1) if quote.currency == "USD" else self.fx.get(quote.currency)
+        # Stored before anything is sent, so the trace can show what was asked even if it fails.
+        request_hash = self.artifacts.put(spec.request, "text/plain; charset=utf-8")
         begun = self.ledger.begin(
             branch_id=spec.context.branch_id,
             attempt_id=spec.context.attempt_id,
@@ -93,7 +94,7 @@ class PaidCaller:
             kind=spec.kind,
             provider=spec.provider,
             model=spec.model,
-            request_hash=hashlib.sha256(spec.request).hexdigest(),
+            request_hash=request_hash,
             quote_usd=quote.amount / rate if rate else Decimal(0),
             repeatable=spec.repeatable,
         )

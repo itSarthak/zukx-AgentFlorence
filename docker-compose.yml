@@ -44,6 +44,9 @@ services:
       <<: *app-env
       RENDERER_URL: http://renderer:8100
       MLFLOW_URL: http://mlflow:5000
+      # A viewer that is down must not hold the worker up.
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "5"
+      MLFLOW_HTTP_REQUEST_MAX_RETRIES: "1"
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}

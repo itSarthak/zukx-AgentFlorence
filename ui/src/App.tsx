@@ -1,14 +1,20 @@
-import { AppShell, Container, Title } from "@mantine/core";
+import { Anchor, AppShell, Container, Group, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 
 export function App({ children }: { children?: ReactNode }) {
   return (
     <AppShell header={{ height: 56 }} padding="md">
       <AppShell.Header p="sm">
-        <Title order={3}>AgentFlorence</Title>
+        <Group justify="space-between">
+          <Title order={3}>AgentFlorence</Title>
+          <Group>
+            <Anchor href="#">New run</Anchor>
+            <Anchor href="#history">History</Anchor>
+          </Group>
+        </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size="md">{children}</Container>
+        <Container size="lg">{children}</Container>
       </AppShell.Main>
     </AppShell>
   );

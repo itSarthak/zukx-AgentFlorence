@@ -28,7 +28,13 @@ from agentflorence.core.run_config import StepName
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall
 from agentflorence.observability.spans import Span
-from agentflorence.providers.base import GenerationResult, Message, TextPart
+from agentflorence.providers.base import (
+    GenerationResult,
+    Message,
+    TextPart,
+    ToolCall,
+    ToolResultPart,
+)
 from agentflorence.storage import models
 from agentflorence.storage.versions import frozen_narration
 from agentflorence.workflow.context import BranchContext, StepLLM, load_branch, version_of
@@ -167,6 +173,36 @@ class RendererTools:
         self.allowed_numbers = allowed_numbers
         self.offset = offset
         self.operation = 0
+        self.tool_calls = 0
+
+    def record(self, call: ToolCall, result: ToolResultPart, turn: int, elapsed_ms: int) -> None:
+        request = canonical_json({"tool": call.name, "input": call.input})
+        self.tool_calls += 1
+        context = CallContext(
+            branch_id=self.branch.branch_id,
+            attempt_id=self.span.attempt_id,
+            step=self.span.step,
+            input_version=version_of(request.decode()),
+            turn=self.offset + turn,
+            operation=self.tool_calls,
+            correlation_id=self.span.correlation_id,
+        )
+        self.services.paid.call(
+            PaidCall(
+                context=context,
+                kind="tool",
+                provider="local",
+                model=call.name,
+                request=request,
+                quote=Money(Decimal(0)),
+                repeatable=True,
+            ),
+            lambda: Outcome(
+                response=canonical_json({"content": result.content, "is_error": result.is_error}),
+                usage=[(UsageLine(model="local"), None)],
+                latency_ms=elapsed_ms,
+            ),
+        )
 
     def manifest(self, kind: str, scene: Scene) -> tuple[dict[str, Any], list[str], str]:
         hashes = {

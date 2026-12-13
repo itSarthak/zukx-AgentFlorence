@@ -202,20 +202,20 @@ calls, JSON and CSV hold the same figures.
 
 ### Tests for User Story 3
 
-- [ ] T090 [P] [US3] Write `tests/integration/test_history.py`: one row per run with date, article, models, voice, status, total cost, input, output, total tokens, total time, active time, rating per delivered video; unknown marks totals incomplete; totals equal sum of `call_usage` (FR-031, FR-033, FR-034)
-- [ ] T091 [P] [US3] Write `tests/integration/test_trace.py`: every step, attempt, model, tool, synthesis, transcription and render call with status, times, inputs, outputs, errors and media links; continuation data is absent (FR-032)
-- [ ] T092 [P] [US3] Write `tests/integration/test_export.py`: JSON run export and history CSV match the API figures, CSV cells starting with `= + - @` are escaped, no key or secret appears (FR-036, FR-042)
-- [ ] T093 [P] [US3] Write `tests/integration/test_mlflow_export.py`: spans are exported from the journal, an exporter failure does not fail a run, and removing MLflow data changes no figure (FR-037)
-- [ ] T094 [P] [US3] Write `ui/src/features/history/history.test.tsx` for the table, unknown values, row click to trace and export buttons
+- [X] T090 [P] [US3] Write `tests/integration/test_history.py`: one row per run with date, article, models, voice, status, total cost, input, output, total tokens, total time, active time, rating per delivered video; unknown marks totals incomplete; totals equal sum of `call_usage` (FR-031, FR-033, FR-034)
+- [X] T091 [P] [US3] Write `tests/integration/test_trace.py`: every step, attempt, model, tool, synthesis, transcription and render call with status, times, inputs, outputs, errors and media links; continuation data is absent (FR-032)
+- [X] T092 [P] [US3] Write `tests/integration/test_export.py`: JSON run export and history CSV match the API figures, CSV cells starting with `= + - @` are escaped, no key or secret appears (FR-036, FR-042)
+- [X] T093 [P] [US3] Write `tests/integration/test_mlflow_export.py`: spans are exported from the journal, an exporter failure does not fail a run, and removing MLflow data changes no figure (FR-037)
+- [X] T094 [P] [US3] Write `ui/src/features/history/history.test.tsx` for the table, unknown values, row click to trace and export buttons
 
 ### Implementation for User Story 3
 
-- [ ] T095 [US3] Implement aggregation per step, branch and run, working time and active time (data-model.md "Times") in `src/agentflorence/observability/aggregate.py`
-- [ ] T096 [US3] Implement history, trace and export routes in `src/agentflorence/api/routes/history.py` and add `runs`, `trace`, `export_run`, `export_history` to `src/agentflorence/api/client.py`
-- [ ] T097 [US3] Implement history table, trace tree with prompts, outputs, stills, audio, video, errors and metrics, and export buttons in `ui/src/features/history/`
-- [ ] T098 [P] [US3] Add history, trace and export cells to `notebooks/01_run_and_compare.ipynb`
-- [ ] T099 [P] [US3] Implement the after-the-fact exporter in `src/agentflorence/observability/mlflow_export.py` and configure the `mlflow` service in `docker-compose.yml` with `--allowed-hosts "mlflow:5000,localhost:*"`
-- [ ] T100 [US3] Update `README.md`, run `make test lint`, commit
+- [X] T095 [US3] Implement aggregation per step, branch and run, working time and active time (data-model.md "Times") in `src/agentflorence/observability/aggregate.py`
+- [X] T096 [US3] Implement history, trace and export routes in `src/agentflorence/api/routes/history.py` and add `runs`, `trace`, `export_run`, `export_history` to `src/agentflorence/api/client.py`
+- [X] T097 [US3] Implement history table, trace tree with prompts, outputs, stills, audio, video, errors and metrics, and export buttons in `ui/src/features/history/`
+- [X] T098 [P] [US3] Add history, trace and export cells to `notebooks/01_run_and_compare.ipynb`
+- [X] T099 [P] [US3] Implement the after-the-fact exporter in `src/agentflorence/observability/mlflow_export.py` and configure the `mlflow` service in `docker-compose.yml` with `--allowed-hosts "mlflow:5000,localhost:*"`
+- [X] T100 [US3] Update `README.md`, run `make test lint`, commit
 
 ---
 

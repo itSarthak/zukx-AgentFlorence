@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -80,6 +81,9 @@ class SceneTools(Protocol):
     def check(self, scene: Scene, turn: int) -> Checked: ...
 
     def stills(self, scene: Scene, times: list[float], turn: int) -> list[bytes]: ...
+
+    def record(self, call: ToolCall, result: ToolResultPart, turn: int, elapsed_ms: int) -> None:
+        """Every tool call the writer makes is journaled (FR-032)."""
 
 
 class SceneRejectedError(AgentFlorenceError):
@@ -191,7 +195,9 @@ def write_scene(
         parts: list[TextPart | ImagePart | ToolResultPart] = []
         frames: list[ImagePart] = []
         for call in result.tool_calls:
+            started = time.monotonic()
             part, images_ = loop.call(call, turn)
+            tools.record(call, part, turn, int((time.monotonic() - started) * 1000))
             parts.append(part)
             frames += images_
             if loop.scene is not None and loop.checked and loop.passed:

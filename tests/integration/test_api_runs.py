@@ -33,7 +33,7 @@ def test_start_inspect_decide_and_rate(app: Harness) -> None:
     app.client.rate(branch["id"], 5, "clear")
     assert (app.branch(run)["rating"], app.branch(run)["rating_note"]) == (5, "clear")
     row = app.client.runs()[0]
-    assert row["ratings"] == [5] and row["status"] == "delivered"
+    assert [v["rating"] for v in row["videos"]] == [5] and row["status"] == "delivered"
 
 
 def test_per_step_and_total_metrics(app: Harness) -> None:

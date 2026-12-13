@@ -6,7 +6,9 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 from sqlalchemy import select
 
+from agentflorence.observability.mlflow_export import MlflowSink, Sink, export_run
 from agentflorence.storage import models
+from agentflorence.storage.queue import Claim
 from agentflorence.workflow import interrupts
 from agentflorence.workflow.graph import build_graph
 from agentflorence.workflow.nodes import production, upstream
@@ -98,5 +100,12 @@ class Runner:
         return {**approval.decision, "pause_id": pause_id} if approval else None
 
 
-def make_worker(services: Services) -> Worker:
-    return Worker(services.sessions, Runner(services).advance)
+def make_worker(services: Services, sink: Sink | None = None) -> Worker:
+    if sink is None and services.settings.mlflow_url:
+        sink = MlflowSink(services.settings.mlflow_url)
+
+    def export(claim: Claim) -> None:
+        if sink is not None:
+            export_run(services.sessions, sink, claim.experiment_id, claim.branch_id)
+
+    return Worker(services.sessions, Runner(services).advance, ended=export)

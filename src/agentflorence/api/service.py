@@ -153,7 +153,7 @@ def run_status(statuses: Iterable[str]) -> str:
     return next((s for s in found if s != "delivered"), "queued")
 
 
-def _branches(session: Session, experiment_id: str) -> list[models.Branch]:
+def branches_of(session: Session, experiment_id: str) -> list[models.Branch]:
     return list(
         session.scalars(
             select(models.Branch)
@@ -161,28 +161,6 @@ def _branches(session: Session, experiment_id: str) -> list[models.Branch]:
             .order_by(models.Branch.run_order, models.Branch.created_at, models.Branch.id)
         )
     )
-
-
-def runs(deps: ApiDeps) -> list[dict[str, Any]]:
-    with deps.sessions() as session:
-        rows = []
-        for experiment in session.scalars(
-            select(models.Experiment).order_by(models.Experiment.created_at.desc())
-        ):
-            branches = _branches(session, experiment.id)
-            rows.append(
-                {
-                    "id": experiment.id,
-                    "created_at": experiment.created_at.isoformat(),
-                    "title": experiment.title,
-                    "mode": experiment.mode,
-                    "models": experiment.run_config["models"],
-                    "voice": experiment.run_config["voice"]["provider"],
-                    "status": run_status(b.status for b in branches),
-                    "ratings": [b.rating for b in branches if b.rating is not None],
-                }
-            )
-        return rows
 
 
 def _json_artifact(deps: ApiDeps, digest: str) -> Any:
@@ -302,7 +280,7 @@ def inspect(deps: ApiDeps, run_id: str) -> dict[str, Any]:
         experiment = session.get(models.Experiment, run_id)
         if experiment is None:
             raise NotFoundError("no such run")
-        branches = _branches(session, experiment.id)
+        branches = branches_of(session, experiment.id)
         return {
             "id": experiment.id,
             "title": experiment.title,
