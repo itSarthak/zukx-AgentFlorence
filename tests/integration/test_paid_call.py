@@ -33,7 +33,7 @@ def caller(
 ) -> PaidCaller:
     path = tmp_path / "prices.yaml"
     path.write_text(PRICES, encoding="utf-8")
-    return PaidCaller(sessions, artifacts, PriceList.load(path), fx={})
+    return PaidCaller(sessions, artifacts, PriceList.load(path), fx={}, pause=lambda _: None)
 
 
 @pytest.fixture
@@ -187,3 +187,66 @@ def test_an_authorised_retry_is_a_new_row_with_a_new_key(
     assert [c.status for c in calls] == ["unknown", "succeeded"]
     assert calls[0].call_key != calls[1].call_key
     assert datetime.now(UTC) >= calls[1].intent_at
+
+
+def test_known_rate_limit_retries_once_and_replays_the_settled_success(
+    caller: PaidCaller, context: CallContext
+) -> None:
+    from agentflorence.observability.paid_call import current_dispatch
+
+    keys: list[str] = []
+
+    def invoke() -> Outcome:
+        keys.append(current_dispatch().call_key)
+        if len(keys) == 1:
+            raise ProviderError("rate limit", billing="not_billed", retryable=True)
+        return outcome()
+
+    assert caller.call(spec(context), invoke) == b"answer"
+    assert caller.call(spec(context), invoke) == b"answer"
+    assert keys == [f"{context.key()}:r0", f"{context.key()}:r1"]
+
+
+@pytest.mark.parametrize(
+    ("retryable", "unknown", "expected_dispatches"),
+    [(False, False, 1), (True, False, 3), (True, True, 1)],
+)
+def test_retry_limit_and_known_outcome_are_preserved_after_restart(
+    caller: PaidCaller,
+    context: CallContext,
+    retryable: bool,
+    unknown: bool,
+    expected_dispatches: int,
+) -> None:
+    from agentflorence.observability.paid_call import current_dispatch
+
+    keys: list[str] = []
+
+    def invoke() -> Outcome:
+        keys.append(current_dispatch().call_key)
+        raise ProviderError(
+            "provider error",
+            billing="unknown",
+            retryable=retryable,
+            outcome_unknown=unknown,
+        )
+
+    error = UnknownOutcomeError if unknown else ProviderError
+    with pytest.raises(error):
+        caller.call(spec(context), invoke)
+    with pytest.raises(error):
+        caller.call(spec(context), invoke)
+    assert keys == [f"{context.key()}:r{i}" for i in range(expected_dispatches)]
+
+
+def test_each_retry_of_a_rate_limit_waits_longer(caller: PaidCaller, context: CallContext) -> None:
+    waits: list[float] = []
+    caller.pause = waits.append
+
+    def invoke() -> Outcome:
+        raise ProviderError("rate limit", billing="unknown", retryable=True)
+
+    with pytest.raises(ProviderError):
+        caller.call(spec(context), invoke)
+    # Asking again at once would only meet the same limit.
+    assert waits == [2.0, 4.0]

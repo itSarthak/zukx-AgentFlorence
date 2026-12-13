@@ -57,6 +57,7 @@ class Ledger:
         request_hash: str,
         quote_usd: Decimal | Callable[[], Decimal | None],
         repeatable: bool = False,
+        auto_retry_limit: int = 0,
     ) -> Begun:
         """Return the stored result of a finished call, or commit the intent to make one."""
         problem: Exception
@@ -64,6 +65,7 @@ class Ledger:
             # The branch row serialises admissions, so two calls cannot claim one budget.
             branch = lock_branch(session, branch_id)
             retry = 0
+            transient_retries = 0
             while True:
                 key = f"{base_key}:r{retry}"
                 call = session.scalar(select(models.Call).where(models.Call.call_key == key))
@@ -98,11 +100,20 @@ class Ledger:
                     if call.response_hash is None:
                         raise CorruptArtifactError("the succeeded call has no response artifact")
                     return Begun(call.id, replay_hash=call.response_hash)
-                # A known failure goes again only once the user has resumed the branch.
-                if call.status in ("unknown", "failed") and call.retry_authorized:
+                error = call.error or {}
+                if (
+                    call.status == "failed"
+                    and error.get("retryable") is True
+                    and transient_retries < auto_retry_limit
+                ):
+                    transient_retries += 1
                     retry += 1
                     continue
-                error = call.error or {}
+                # Explicit authorization starts a new allowance after an exhausted chain.
+                if call.status in ("unknown", "failed") and call.retry_authorized:
+                    transient_retries = 0
+                    retry += 1
+                    continue
                 problem = ProviderError(
                     error.get("message", "the call failed"),
                     billing=error.get("billing", "unknown"),

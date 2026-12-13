@@ -20,10 +20,11 @@ from agentflorence.core.ports import ArtifactStore
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.cost import PriceList
 from agentflorence.observability.logging import get_logger, redact
-from agentflorence.storage.ledger import Ledger, UsageRecord
+from agentflorence.storage.ledger import Begun, Ledger, UsageRecord
 from agentflorence.storage.queue import CancelledError, LeaseLostError
 
 log = get_logger("paid_call")
+MAX_TRANSIENT_RETRIES = 2
 
 
 @dataclass(frozen=True)
@@ -106,30 +107,52 @@ class PaidCaller:
         prices: PriceList,
         fx: dict[str, Decimal],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        pause: Callable[[float], None] = time.sleep,
     ) -> None:
         self.ledger = Ledger(sessions)
         self.artifacts = artifacts
         self.prices = prices
         self.fx = fx
         self.clock = clock
+        self.pause = pause
 
     def call(self, spec: PaidCall, invoke: Callable[[], Outcome]) -> bytes:
         # Stored before anything is sent, so the trace can show what was asked even if it fails.
         request_hash = self.artifacts.put(spec.request, "text/plain; charset=utf-8")
-        begun = self.ledger.begin(
-            branch_id=spec.context.branch_id,
-            attempt_id=spec.context.attempt_id,
-            base_key=spec.context.key(),
-            kind=spec.kind,
-            provider=spec.provider,
-            model=spec.model,
-            request_hash=request_hash,
-            quote_usd=lambda: self._quote_usd(spec),
-            repeatable=spec.repeatable,
-        )
-        if begun.replay_hash is not None:
-            return self.artifacts.get(begun.replay_hash)
+        failures = 0
+        while True:
+            begun = self.ledger.begin(
+                branch_id=spec.context.branch_id,
+                attempt_id=spec.context.attempt_id,
+                base_key=spec.context.key(),
+                kind=spec.kind,
+                provider=spec.provider,
+                model=spec.model,
+                request_hash=request_hash,
+                quote_usd=lambda: self._quote_usd(spec),
+                repeatable=spec.repeatable,
+                auto_retry_limit=0 if spec.repeatable else MAX_TRANSIENT_RETRIES,
+            )
+            if begun.replay_hash is not None:
+                return self.artifacts.get(begun.replay_hash)
 
+            try:
+                return self._dispatch(spec, invoke, begun)
+            except ProviderError as error:
+                failures += 1
+                if (
+                    spec.repeatable
+                    or not error.retryable
+                    or error.outcome_unknown
+                    or failures > MAX_TRANSIENT_RETRIES
+                ):
+                    raise
+                # Asking again at once would only meet the same limit.
+                self.pause(2.0**failures)
+                # The next admission counts the settled failures in the journal. A restarted
+                # worker therefore has the same retry allowance and can replay a later success.
+
+    def _dispatch(self, spec: PaidCall, invoke: Callable[[], Outcome], begun: Begun) -> bytes:
         self.ledger.check_dispatch(spec.context.branch_id)
         sent_at = self.clock()
         started = time.monotonic()
@@ -245,7 +268,7 @@ class PaidCaller:
         )
 
     def _record(self, line: UsageLine, ref: str | None, at: datetime) -> UsageRecord:
-        if ref is None:
+        if ref is None or line.raw.get("billing") == "not_billed":
             return UsageRecord(line, Decimal(0), "USD", Decimal(0), None, None)
         try:
             cost = self.prices.cost(ref, line, at, self.fx)

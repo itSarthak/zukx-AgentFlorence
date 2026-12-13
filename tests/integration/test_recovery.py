@@ -125,7 +125,7 @@ def test_resume_sends_a_failed_call_again_under_a_new_key(app: Harness) -> None:
     async def overloaded_once(request: GenerationRequest) -> GenerationResult:
         keys.append(request.call_key)
         if len(keys) == 1:
-            raise ProviderError("overloaded", billing="not_billed", retryable=True)
+            raise ProviderError("overloaded", billing="not_billed")
         return await original(request)
 
     app.llm.generate = overloaded_once  # type: ignore[method-assign]
@@ -141,3 +141,29 @@ def test_resume_sends_a_failed_call_again_under_a_new_key(app: Harness) -> None:
     with app.services.sessions() as session:
         calls = session.scalars(select(models.Call).order_by(models.Call.intent_at)).all()
     assert [c.status for c in calls] == ["failed", "succeeded"]
+
+
+def test_a_rate_limit_that_outlasts_its_retries_fails_and_can_still_be_resumed(
+    app: Harness,
+) -> None:
+    original = app.llm.generate
+    keys: list[str] = []
+    waits: list[float] = []
+
+    async def limited_for_three(request: GenerationRequest) -> GenerationResult:
+        keys.append(request.call_key)
+        if len(keys) <= 3:
+            raise ProviderError("rate limit", billing="not_billed", retryable=True)
+        return await original(request)
+
+    app.llm.generate = limited_for_three  # type: ignore[method-assign]
+    app.services.paid.pause = waits.append
+    run = app.start()
+    app.drain()
+    assert app.branch(run)["status"] == "failed"
+    assert len(keys) == 3 and waits == [2.0, 4.0]
+
+    app.web.resume(app.branch(run)["id"])
+    app.drain()
+    assert app.branch(run)["status"] == "waiting"
+    assert len(set(keys)) == len(keys)
