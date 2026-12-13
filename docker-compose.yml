@@ -1,0 +1,110 @@
+# Only api, mlflow and jupyter publish a port, and only on loopback (FR-044).
+# The renderer sits on one internal network with the worker: no egress, no database (FR-041).
+name: agentflorence
+
+x-app: &app
+  build: { context: ., dockerfile: docker/Dockerfile.python }
+  image: agentflorence-app:local
+  restart: unless-stopped
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://agentflorence:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/agentflorence
+  ARTIFACT_DIR: /data/artifacts
+  PROVIDER_MODE: ${PROVIDER_MODE:-mock}
+  INR_PER_USD: ${INR_PER_USD:-}
+  CONFIG_DIR: /app/config
+  PROMPTS_DIR: /app/prompts
+  THEMES_DIR: /app/themes
+  UI_DIR: /app/ui/dist
+  DEFAULT_MAX_COST_USD: ${DEFAULT_MAX_COST_USD:-5}
+  DEFAULT_MAX_TURNS: ${DEFAULT_MAX_TURNS:-40}
+  DEFAULT_MAX_MINUTES: ${DEFAULT_MAX_MINUTES:-30}
+  DEFAULT_REVIEW_ROUNDS: ${DEFAULT_REVIEW_ROUNDS:-2}
+  DEFAULT_GATE_RETRIES: ${DEFAULT_GATE_RETRIES:-3}
+
+services:
+  api:
+    <<: *app
+    command: ["python", "-m", "agentflorence.api.app"]
+    environment: *app-env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["artifacts:/data"]
+    networks: [edge, db]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "agentflorence.workflow.worker"]
+    # Provider keys are given to this service and no other.
+    environment:
+      <<: *app-env
+      RENDERER_URL: http://renderer:8100
+      MLFLOW_URL: http://mlflow:5000
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      OPENAI_COMPAT_API_KEY: ${OPENAI_COMPAT_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    volumes: ["artifacts:/data"]
+    networks: [db, render, trace, egress]
+    depends_on:
+      postgres: { condition: service_healthy }
+      api: { condition: service_started }
+
+  renderer:
+    build: { context: ., dockerfile: renderer/Dockerfile }
+    image: agentflorence-renderer:local
+    restart: unless-stopped
+    networks: [render]
+
+  postgres:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentflorence
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "agentflorence"]
+      interval: 2s
+      retries: 30
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.1@sha256:1e80413dc811c16a74a67d32092e144cd45b76bfb4fbabee23ea0d454b180607
+    restart: unless-stopped
+    command:
+      [mlflow, server, --host, "0.0.0.0", --port, "5000",
+       --backend-store-uri, "sqlite:////mlflow/mlflow.db",
+       --allowed-hosts, "mlflow:5000,localhost:*,127.0.0.1:*"]
+    ports: ["127.0.0.1:5500:5000"]
+    volumes: ["mlflow:/mlflow"]
+    networks: [edge, trace]
+
+  jupyter:
+    build: { context: ., dockerfile: docker/Dockerfile.jupyter }
+    image: agentflorence-jupyter:local
+    restart: unless-stopped
+    command:
+      [jupyter, lab, --ip=0.0.0.0, --port=8888, --no-browser, --ServerApp.root_dir=/app/notebooks]
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:?set JUPYTER_TOKEN in .env}
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:8888:8888"]
+    volumes: ["./notebooks:/app/notebooks"]
+    networks: [edge]
+
+networks:
+  edge: {}
+  egress: {}
+  db: { internal: true }
+  render: { internal: true }
+  trace: { internal: true }
+
+volumes:
+  artifacts: {}
+  pgdata: {}
+  mlflow: {}

@@ -1,0 +1,67 @@
+[importlinter]
+root_package = agentflorence
+include_external_packages = True
+
+[importlinter:contract:core-is-independent]
+name = core imports no project package
+type = forbidden
+source_modules = agentflorence.core
+forbidden_modules =
+    agentflorence.agents
+    agentflorence.api
+    agentflorence.audio
+    agentflorence.observability
+    agentflorence.providers
+    agentflorence.storage
+    agentflorence.workflow
+
+[importlinter:contract:adapters-stay-low]
+name = providers and audio never import workflow or api
+type = forbidden
+source_modules =
+    agentflorence.providers
+    agentflorence.audio
+forbidden_modules =
+    agentflorence.workflow
+    agentflorence.api
+
+[importlinter:contract:api-enqueues-only]
+name = api never imports workflow or agents
+type = forbidden
+source_modules = agentflorence.api
+forbidden_modules =
+    agentflorence.workflow
+    agentflorence.agents
+
+[importlinter:contract:llm-sdks]
+name = LLM vendor SDKs only in providers
+type = forbidden
+source_modules =
+    agentflorence.agents
+    agentflorence.api
+    agentflorence.audio
+    agentflorence.core
+    agentflorence.observability
+    agentflorence.storage
+    agentflorence.workflow
+forbidden_modules =
+    anthropic
+    google
+    openai
+allow_indirect_imports = True
+
+[importlinter:contract:voice-sdks]
+name = voice SDKs only in audio
+type = forbidden
+source_modules =
+    agentflorence.agents
+    agentflorence.api
+    agentflorence.core
+    agentflorence.observability
+    agentflorence.providers
+    agentflorence.storage
+    agentflorence.workflow
+forbidden_modules =
+    elevenlabs
+    sarvamai
+allow_indirect_imports = True

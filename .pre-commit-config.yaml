@@ -1,0 +1,43 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff
+        entry: uv run ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --check
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: lint-imports
+        name: lint-imports
+        entry: uv run lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: renderer-eslint
+        name: eslint (renderer)
+        entry: npm run lint --prefix renderer
+        language: system
+        files: ^renderer/.*\.(mjs|jsx|js)$
+        pass_filenames: false
+      - id: ui-tsc
+        name: tsc (ui)
+        entry: npm run typecheck --prefix ui
+        language: system
+        files: ^ui/.*\.(ts|tsx|json)$
+        pass_filenames: false
+      - id: ui-eslint
+        name: eslint (ui)
+        entry: npm run lint --prefix ui
+        language: system
+        files: ^ui/.*\.(ts|tsx)$
+        pass_filenames: false

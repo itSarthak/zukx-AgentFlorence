@@ -1,0 +1,75 @@
+/* manim-style-ui: tokens as CSS custom properties. Mirrors tokens.json (keep them in sync).
+   Fonts: load Computer Modern faces yourself, e.g. `npm i katex` then `import "katex/dist/katex.min.css"`
+   (gives KaTeX_Main and KaTeX_Math), or self-host CMU Serif. The stack below falls back gracefully. */
+:root {
+  --mst-bg: #000000;
+  --mst-text: #ffffff;
+  --mst-muted: #888888;
+  --mst-faint: #444444;
+  --mst-neutral-light: #bbbbbb;
+
+  --mst-blue: #58c4dd;
+  --mst-blue-deep: #1c758a;
+  --mst-teal: #5cd0b3;
+  --mst-green: #83c167;
+  --mst-yellow: #ffff00;
+  --mst-gold: #f0ac5f;
+  --mst-red: #fc6255;
+  --mst-maroon: #c55f73;
+  --mst-purple: #9a72ac;
+  --mst-pink: #d147bd;
+
+  /* roles: pick by meaning, not by taste */
+  --mst-focus: var(--mst-yellow);      /* the thing that matters right now, "you", the spoken word */
+  --mst-primary: var(--mst-blue);      /* the main object */
+  --mst-selection: var(--mst-teal);    /* a chosen subset */
+  --mst-positive: var(--mst-green);
+  --mst-negative: var(--mst-red);
+  --mst-time: var(--mst-purple);
+  --mst-secondary: var(--mst-gold);
+
+  --mst-fill-tint: 0.22;
+  --mst-dimmed: 0.35;
+  --mst-grid-opacity: 0.16;
+  --mst-grid-step: 72px;
+
+  --mst-font: "KaTeX_Main", "CMU Serif", "Latin Modern Roman", "Computer Modern", Georgia, serif;
+  --mst-font-math: "KaTeX_Math", "CMU Serif", "Latin Modern Math", serif;
+
+  /* motion */
+  --mst-ease: cubic-bezier(0.5, 0, 0.5, 1); /* approximates Manim smooth, max error 0.008 */
+  --mst-pop: 0.25s;
+  --mst-fade: 0.3s;
+  --mst-morph: 0.55s;
+  --mst-scene-fade: 0.18s;
+}
+
+.mst-stage {
+  width: 1080px;
+  height: 1920px;
+  position: relative;
+  overflow: hidden;
+  background: var(--mst-bg);
+  color: var(--mst-text);
+  font-family: var(--mst-font);
+}
+/* faint number-plane grid, behind everything */
+.mst-grid {
+  position: absolute;
+  inset: 0;
+  opacity: var(--mst-grid-opacity);
+  background-image:
+    linear-gradient(var(--mst-blue-deep) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mst-blue-deep) 1px, transparent 1px);
+  background-size: var(--mst-grid-step) var(--mst-grid-step);
+}
+.mst-hook     { font-size: 92px; text-align: center; }
+.mst-title    { font-size: 100px; text-align: center; }
+.mst-tagline  { font-size: 44px; font-style: italic; color: var(--mst-muted); text-align: center; }
+.mst-big      { font-size: 80px; text-align: center; }
+.mst-small    { font-size: 46px; text-align: center; }
+.mst-note     { font-size: 37px; font-style: italic; color: var(--mst-muted); text-align: center; }
+.mst-label    { font-size: 48px; }
+.mst-caption  { font-size: 54px; text-align: center; }
+.mst-caption .on { color: var(--mst-focus); }
+.mst-footer   { font-size: 26px; color: var(--mst-faint); text-align: center; }

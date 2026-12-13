@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Authorship belongs to the owner alone, so a hook enforces it without vigilance."""
+
+import re
+import sys
+from pathlib import Path
+
+ASSISTANTS = (
+    r"(?:claude|anthropic|codex|chatgpt|openai|gpt[-\s]?\d"
+    r"|gemini|copilot|cursor|devin|astra|bot)"
+)
+CONVENTIONAL = re.compile(
+    r"^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)\n]+\))?!?: \S"
+)
+ATTRIBUTION = [
+    re.compile(r"^\s*co-authored-by\s*:", re.IGNORECASE),
+    re.compile(rf"generated (?:with|by) .*\b{ASSISTANTS}", re.IGNORECASE),
+    re.compile(rf"(?:written|authored|created) (?:with|by) .*\b{ASSISTANTS}", re.IGNORECASE),
+    re.compile(rf"^\s*(?:author|signed-off-by|assisted-by)\s*:.*\b{ASSISTANTS}", re.IGNORECASE),
+]
+
+
+def problem(message: str) -> str | None:
+    # Git removes comment lines before storing the message, so they are not part of it.
+    lines = [line for line in message.splitlines() if not line.startswith("#")]
+    if not lines or not lines[0].strip():
+        return "empty commit message"
+    if not CONVENTIONAL.match(lines[0]) and not lines[0].startswith("Merge "):
+        return f"subject is not a Conventional Commit: {lines[0]!r}"
+    for line in lines:
+        if any(pattern.search(line) for pattern in ATTRIBUTION):
+            return f"co-author or assistant attribution is not allowed: {line.strip()!r}"
+    return None
+
+
+if __name__ == "__main__":
+    reason = problem(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    if reason:
+        print(f"commit-msg: {reason}", file=sys.stderr)
+        sys.exit(1)

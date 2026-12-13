@@ -1,0 +1,24 @@
+{
+  "name": "short-video-pipeline-template",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Theme-independent 9:16 short: one seekable time value, narration with word timings, frame-exact export, gates",
+  "scripts": {
+    "tts": "node scripts/tts.mjs",
+    "dev": "vite",
+    "render": "node scripts/render.mjs",
+    "pipeline": "node scripts/pipeline.mjs",
+    "check": "node scripts/pipeline.mjs --only gate-audio,gate-cues,gate-video"
+  },
+  "dependencies": {
+    "framer-motion": "^15.0.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "puppeteer-core": "^25.19.0",
+    "vite": "^8.4.2"
+  }
+}

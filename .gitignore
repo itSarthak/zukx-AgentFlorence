@@ -1,0 +1,26 @@
+# Spec Kit tooling stays local; only the constitution's directory is tracked.
+.specify/*
+!.specify/memory/
+docs/
+Helper/
+SKILL/
+# Secrets, keys, dependencies, generated media and database volumes are never committed.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+node_modules/
+dist/
+__pycache__/
+.venv/
+data/
+*.mp4
+*.wav
+*.mp3
+pgdata/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+.ipynb_checkpoints/

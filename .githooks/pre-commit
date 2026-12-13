@@ -1,0 +1,3 @@
+#!/bin/sh
+# core.hooksPath points here, which hides .git/hooks, so pre-commit is run from this file.
+exec uv run pre-commit run --hook-stage pre-commit

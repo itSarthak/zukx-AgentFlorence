@@ -1,0 +1,71 @@
+{
+  "request": {
+    "note": "sample data so the template renders before any API call; `npm run tts` replaces this file"
+  },
+  "tempo": 1.15,
+  "duration": 6.2,
+  "transcript": "Replace this with your script. One idea per sentence. Spell numbers out.",
+  "estimated": [],
+  "words": [
+    {
+      "text": "Replace",
+      "start": 0.3,
+      "end": 0.66
+    },
+    {
+      "text": "this",
+      "start": 0.72,
+      "end": 1.08
+    },
+    {
+      "text": "with",
+      "start": 1.14,
+      "end": 1.5
+    },
+    {
+      "text": "your",
+      "start": 1.56,
+      "end": 1.92
+    },
+    {
+      "text": "script.",
+      "start": 1.98,
+      "end": 2.34
+    },
+    {
+      "text": "One",
+      "start": 2.4,
+      "end": 2.76
+    },
+    {
+      "text": "idea",
+      "start": 2.82,
+      "end": 3.18
+    },
+    {
+      "text": "per",
+      "start": 3.24,
+      "end": 3.6
+    },
+    {
+      "text": "sentence.",
+      "start": 3.66,
+      "end": 4.02
+    },
+    {
+      "text": "Spell",
+      "start": 4.08,
+      "end": 4.44
+    },
+    {
+      "text": "numbers",
+      "start": 4.5,
+      "end": 4.86
+    },
+    {
+      "text": "out.",
+      "start": 4.92,
+      "end": 5.28
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "script": [
+    "Replace this with your script.",
+    "One idea per sentence.",
+    "Spell numbers out."
+  ],
+  "speaker": "shubh_en_narration",
+  "pace": 1.3,
+  "tempo": 1.15,
+  "model": "bulbul:v4-flash",
+  "lead": 0.1,
+  "tail": 1.2
+}

@@ -1,0 +1,75 @@
+[project]
+name = "agentflorence"
+version = "0.1.0"
+description = "Local research tool that turns an article into a narrated vertical video and compares models"
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = [
+  "alembic==1.20.1",
+  "fastapi==0.168.0",
+  "httpx==0.29.0",
+  "langgraph==1.3.3",
+  "langgraph-checkpoint-postgres==3.3.0",
+  "psycopg[binary]==3.3.10",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "pyyaml==6.0.4",
+  "sqlalchemy==2.1.10",
+  "uvicorn==0.56.0",
+]
+
+[dependency-groups]
+dev = [
+  "import-linter==2.17",
+  "mypy==2.4.1",
+  "pre-commit==4.7.0",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pytest-socket==0.8.1",
+  "ruff==0.17.7",
+  "types-pyyaml",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentflorence"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = ["reference", "themes", "SKILL", ".specify"]
+extend-include = [".githooks/commit-msg"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# Fixtures that look like unused arguments are how pytest injects dependencies.
+ignore = ["RUF012"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "tests"]
+mypy_path = "src"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*", "nbformat.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --disable-socket --allow-unix-socket -m 'not live and not e2e and not isolation'"
+markers = [
+  "integration: may open connections to 127.0.0.1 only",
+  "e2e: end-to-end run through renderer, worker and API",
+  "isolation: needs the Compose stack",
+  "live: spends money on a real provider; opt-in only",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

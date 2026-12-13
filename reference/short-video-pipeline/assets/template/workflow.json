@@ -1,0 +1,153 @@
+{
+  "name": "short-video",
+  "description": "Brief -> research -> script -> voice -> scenes -> render -> verify. kind: human | ai | api | deterministic",
+  "limits": {
+    "minDuration": 15,
+    "maxDuration": 25,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "targetLufs": -14,
+    "lufsTolerance": 1.5,
+    "maxPeakDb": -1
+  },
+  "stages": [
+    {
+      "id": "brief",
+      "kind": "human",
+      "title": "Brief",
+      "does": "Pick topic, length (about 20s), audience, voice language.",
+      "outputs": [
+        "one-sentence promise of the video"
+      ]
+    },
+    {
+      "id": "research-style",
+      "kind": "human",
+      "title": "Choose a visual theme (optional)",
+      "tool": "any theme or design system",
+      "does": "Decide how the piece looks before building scenes. This pipeline does not care which theme is used.",
+      "outputs": [
+        "a theme (tokens, components) the scenes will use"
+      ],
+      "determinism": "Pick once per series, then reuse."
+    },
+    {
+      "id": "research-voice",
+      "kind": "ai",
+      "title": "Voice research (one time)",
+      "tool": "Sonnet subagent + docs.sarvam.ai",
+      "does": "Current TTS model, speakers, script-writing rules, timing options.",
+      "outputs": [
+        "references/narration-and-timing.md"
+      ],
+      "determinism": "Already captured in the skill. Re-check only if Sarvam changes models."
+    },
+    {
+      "id": "research-facts",
+      "kind": "ai",
+      "title": "Fact research",
+      "tool": "WebSearch, then web-fetch on OFFICIAL pages",
+      "does": "Collect every number you will show. Search results are leads only; each number needs an official-page quote and date.",
+      "outputs": [
+        "facts table: claim, number, quote, URL, date read"
+      ],
+      "gate": "No number on screen without an official-page quote. Drop anything you cannot verify."
+    },
+    {
+      "id": "script",
+      "kind": "ai",
+      "title": "Script",
+      "does": "About 3.3 words per second after speed-up. Short sentences, numbers spelled out, one idea per sentence, one running visual unit.",
+      "outputs": [
+        "video.config.json script"
+      ],
+      "gate": "Word count about 3.3 x target seconds."
+    },
+    {
+      "id": "tts",
+      "kind": "api",
+      "title": "Voice + word timings",
+      "tool": "Sarvam text-to-speech, ffmpeg, Sarvam speech-to-text, LCS alignment",
+      "run": "node scripts/tts.mjs [speaker] [pace]",
+      "outputs": [
+        "public/audio/voice.wav",
+        "src/timing.json"
+      ],
+      "determinism": "NOT deterministic: no seed, takes differ. Generate, review, then freeze voice.wav and timing.json. Never regenerate by accident."
+    },
+    {
+      "id": "gate-audio",
+      "kind": "deterministic",
+      "title": "Audio gate",
+      "does": "Duration in range, timings monotonic, no clipping, wav matches timing.json."
+    },
+    {
+      "id": "cues",
+      "kind": "ai",
+      "title": "Cue map",
+      "does": "Map script word indexes to scene cues (src/cues.js) and caption line starts (src/Captions.jsx).",
+      "outputs": [
+        "src/cues.js",
+        "src/Captions.jsx BREAKS"
+      ],
+      "determinism": "Index based: editing a script word shifts everything after it. Re-check after any script edit."
+    },
+    {
+      "id": "gate-cues",
+      "kind": "deterministic",
+      "title": "Cue gate",
+      "does": "Every cue index exists, cue order is non-decreasing, caption breaks are increasing."
+    },
+    {
+      "id": "scenes",
+      "kind": "ai",
+      "title": "Scenes",
+      "does": "Build scenes in any stack as pure functions of the time value.",
+      "outputs": [
+        "src/Short.jsx and the scene files it uses"
+      ]
+    },
+    {
+      "id": "stills",
+      "kind": "deterministic",
+      "title": "Preview stills",
+      "run": "node scripts/render.mjs --stills 1.2,5,9",
+      "outputs": [
+        "out/stills/*.png"
+      ],
+      "does": "Look at frames mid-transition, not only at rest. Then fix and repeat."
+    },
+    {
+      "id": "render",
+      "kind": "deterministic",
+      "title": "Render",
+      "run": "node scripts/render.mjs",
+      "outputs": [
+        "out/short.mp4"
+      ],
+      "determinism": "Frame-exact: same source + same audio + same timing.json = same frames."
+    },
+    {
+      "id": "gate-video",
+      "kind": "deterministic",
+      "title": "Video gate",
+      "does": "1080x1920, 30 fps, h264 + aac, duration matches audio, loudness near -14 LUFS."
+    },
+    {
+      "id": "contact-sheet",
+      "kind": "deterministic",
+      "title": "Contact sheet",
+      "outputs": [
+        "out/contact_sheet.jpg"
+      ],
+      "does": "12 evenly spaced frames in one image for review."
+    },
+    {
+      "id": "review",
+      "kind": "human",
+      "title": "Review",
+      "does": "Listen to the audio (pronunciations), check pace, check text is readable on a phone and clear of Shorts UI, check every number against the facts table."
+    }
+  ]
+}
