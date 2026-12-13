@@ -24,7 +24,8 @@ export async function exportVideo(stage, { audio, duration, out, fps = FPS }) {
       "-y", "-v", "error",
       "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
       "-i", audio,
-      "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+      // setparams tags the frames themselves; without it newer ffmpeg drops the primaries and transfer.
+      "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
       "-c:v", "libx264", "-preset", "medium", "-crf", "18",
       "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
       "-c:a", "aac", "-b:a", "192k", "-t", String(duration), "-movflags", "+faststart",

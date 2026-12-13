@@ -43,6 +43,8 @@ test("the MP4 is H.264 and AAC, yuv420p, limited-range BT.709 at 30 fps", async 
   assert.equal(video.pix_fmt, "yuv420p");
   assert.equal(video.color_range, "tv");
   assert.equal(video.color_space, "bt709");
+  assert.equal(video.color_primaries, "bt709");
+  assert.equal(video.color_transfer, "bt709");
   assert.deepEqual([video.width, video.height, video.r_frame_rate], [1080, 1920, "30/1"]);
   assert.ok(Math.abs(Number(info.format.duration) - DURATION) <= 0.15);
   fs.rmSync(dir, { recursive: true });

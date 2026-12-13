@@ -39,7 +39,7 @@ export function createServer({ blobs = new Blobs(), run = runJob } = {}) {
     queue = queue.then(async () => {
       job.status = "running";
       try {
-        const result = cache.get(key) ?? (await run(manifest, blobs));
+        const result = cache.get(key) ?? (await run(manifest, blobs, digest));
         cache.set(key, result);
         Object.assign(job, result, { status: "done" });
       } catch (error) {
