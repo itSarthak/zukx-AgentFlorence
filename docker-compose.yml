@@ -3,7 +3,6 @@
 name: agentflorence
 
 x-app: &app
-  build: { context: ., dockerfile: docker/Dockerfile.python }
   image: agentflorence-app:local
   restart: unless-stopped
 
@@ -25,6 +24,8 @@ x-app-env: &app-env
 services:
   api:
     <<: *app
+    # Built here only. Two builds of one tag would make `up worker` recreate the API.
+    build: { context: ., dockerfile: docker/Dockerfile.python }
     command: ["python", "-m", "agentflorence.api.app"]
     # Listens on every interface inside its container; the port is published to loopback only.
     environment:
@@ -38,6 +39,7 @@ services:
 
   worker:
     <<: *app
+    pull_policy: never
     command: ["python", "-m", "agentflorence.workflow.worker"]
     # Provider keys are given to this service and no other.
     environment:
