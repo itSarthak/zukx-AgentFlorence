@@ -12,9 +12,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
-COPY src/ src/
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
-RUN uv sync --frozen --no-dev
+# Dependencies before the code, so a code change does not download them all again.
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+COPY src/ src/
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY config/ config/
 COPY prompts/ prompts/
 COPY themes/ themes/

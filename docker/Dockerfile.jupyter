@@ -4,9 +4,15 @@ FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c9
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
-COPY src/ src/
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
-RUN uv sync --frozen --no-dev && uv pip install --python /opt/venv/bin/python jupyterlab==4.6.7
+# Dependencies before the code, so a code change does not download them all again. The cache
+# mount also keeps what an interrupted build had already fetched.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project \
+    && uv pip install --python /opt/venv/bin/python jupyterlab==4.6.7
+COPY src/ src/
+# --inexact leaves JupyterLab, which is not in the lock file, in place.
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --inexact
 RUN useradd --create-home app
 USER app
 ENV PATH=/opt/venv/bin:$PATH
