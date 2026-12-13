@@ -2,10 +2,18 @@ import { Table } from "@mantine/core";
 
 import type { Branch, Metric } from "../../api/client";
 
-/** An unknown figure is shown as unknown, never as zero. */
+const SMALLEST = 0.000001;
+
+/** An unknown figure is shown as unknown, never as zero. Money arrives as exact decimal text and is
+ * rounded here only for reading; exports keep every digit. */
 export function show(metric: Metric, prefix = ""): string {
-  if (metric.value === null) return "unknown";
-  return `${prefix}${metric.value}${metric.incomplete ? " (incomplete)" : ""}`;
+  const { value, incomplete } = metric;
+  if (value === null) return "unknown";
+  const note = incomplete ? " (incomplete)" : "";
+  if (typeof value === "number") return `${prefix}${value}${note}`;
+  const amount = Number(value);
+  if (amount > 0 && amount < SMALLEST) return `under ${prefix}0.000001${note}`;
+  return `${prefix}${Number(amount.toFixed(6))}${note}`;
 }
 
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
