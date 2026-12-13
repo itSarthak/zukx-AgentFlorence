@@ -20,26 +20,34 @@ from agentflorence.providers.base import (
     ToolSpec,
 )
 from agentflorence.providers.fake import FakeLLM
+from tests.contract.llm_cases import MODELS, make_case
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def fake() -> tuple[LLMProvider, str]:
-    return FakeLLM(PriceList.load(ROOT / "config" / "prices.yaml")), "fake-writer-good"
-
-
-ADAPTERS: list[Callable[[], tuple[LLMProvider, str]]] = [fake]
+Adapter = tuple[LLMProvider, str, PriceList, Callable[[str], str]]
 TOOL = ToolSpec(
     name="submit_scene",
     description="Submit scene files",
-    input_schema={"type": "object", "properties": {"files": {"type": "object"}}},
+    input_schema={
+        "type": "object",
+        "properties": {
+            "files": {"type": "object", "properties": {}, "additionalProperties": False}
+        },
+        "required": ["files"],
+        "additionalProperties": False,
+    },
 )
 
 
-@pytest.fixture(params=ADAPTERS, ids=lambda f: f.__name__)
-def adapter(request: pytest.FixtureRequest) -> tuple[LLMProvider, str]:
-    made: tuple[LLMProvider, str] = request.param()
-    return made
+@pytest.fixture(params=["fake", *MODELS])
+def adapter(request: pytest.FixtureRequest) -> Adapter:
+    name = str(request.param)
+    if name == "fake":
+        prices = PriceList.load(ROOT / "config" / "prices.yaml")
+        return FakeLLM(prices), "fake-writer-good", prices, lambda _: "fake/llm"
+    case = make_case(name)
+    return case.adapter, case.model, case.prices, lambda model: f"{name}/{model}"
 
 
 def make(model: str, **kw: object) -> GenerationRequest:
@@ -53,42 +61,40 @@ def make(model: str, **kw: object) -> GenerationRequest:
     return GenerationRequest.model_validate({**base, **kw})
 
 
-def test_capabilities(adapter: tuple[LLMProvider, str]) -> None:
-    provider, model = adapter
+def test_capabilities(adapter: Adapter) -> None:
+    provider, model, *_ = adapter
     capabilities = provider.capabilities(model)
     assert isinstance(capabilities.image_input, bool)
     assert "max_output_tokens" in capabilities.params
 
 
-def test_quote_is_a_finite_upper_bound(adapter: tuple[LLMProvider, str]) -> None:
-    provider, model = adapter
+def test_quote_is_a_finite_upper_bound(adapter: Adapter) -> None:
+    provider, model, prices, price_ref = adapter
     request = make(model)
     quote = provider.quote(request)
     result = asyncio.run(provider.generate(request))
-    prices = PriceList.load(ROOT / "config" / "prices.yaml")
-    cost = sum(
-        (
-            prices.cost("fake/llm", line, datetime.now(UTC), fx={}).cost_usd or Decimal(0)
-            for line in result.usage
-        ),
-        Decimal(0),
-    )
+    costs = [
+        prices.cost(price_ref(line.model), line, datetime.now(UTC), fx={}).cost_usd
+        for line in result.usage
+    ]
+    assert all(cost is not None for cost in costs)
+    cost = sum((cost for cost in costs if cost is not None), Decimal(0))
     assert quote.currency == "USD"
     assert Decimal(0) < cost <= quote.amount
 
 
 def test_generate_reports_usage_stop_reason_and_model(
-    adapter: tuple[LLMProvider, str],
+    adapter: Adapter,
 ) -> None:
-    provider, model = adapter
+    provider, model, *_ = adapter
     result = asyncio.run(provider.generate(make(model)))
     assert result.stop_reason == "end"
     assert result.content and result.served_model and result.provider_request_id
     assert result.usage and all(total_tokens(line) is not None for line in result.usage)
 
 
-def test_tool_use_and_continuation_round_trip(adapter: tuple[LLMProvider, str]) -> None:
-    provider, model = adapter
+def test_tool_use_and_continuation_round_trip(adapter: Adapter) -> None:
+    provider, model, *_ = adapter
     request = make(model, tools=[TOOL])
     first = asyncio.run(provider.generate(request))
     assert first.stop_reason == "tool_use" and first.tool_calls
@@ -109,3 +115,16 @@ def test_tool_use_and_continuation_round_trip(adapter: tuple[LLMProvider, str]) 
 def test_provider_error_states_billing() -> None:
     for billing in ("not_billed", "billed", "unknown"):
         assert ProviderError("x", billing=billing).billing == billing
+
+
+@pytest.mark.parametrize("name", MODELS)
+@pytest.mark.parametrize("disconnect", [False, True], ids=["server_error", "timeout"])
+async def test_one_dispatch_and_conservative_error(name: str, disconnect: bool) -> None:
+    case = make_case(name, error_status=529 if name == "anthropic" else 503, disconnect=disconnect)
+    with pytest.raises(ProviderError) as raised:
+        await case.adapter.generate(make(case.model))
+    assert len(case.wire.requests) == 1
+    assert raised.value.billing == "unknown"
+    assert raised.value.outcome_unknown
+    assert raised.value.retryable
+    assert raised.value.__suppress_context__

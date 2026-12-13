@@ -1,0 +1,17 @@
+{
+  "server_error": {"error": {"type": "server_error", "message": "Service unavailable"}},
+  "end": {
+    "id": "deepseek-case", "object": "chat.completion", "created": 1797148800, "model": "deepseek-flash",
+    "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "ok", "reasoning_content": "Check the result."}}],
+    "usage": {"prompt_tokens": 20, "completion_tokens": 7, "total_tokens": 27, "prompt_cache_hit_tokens": 5, "prompt_cache_miss_tokens": 15, "completion_tokens_details": {"reasoning_tokens": 3}}
+  },
+  "tool": {
+    "id": "deepseek-case", "object": "chat.completion", "created": 1797148800, "model": "deepseek-flash",
+    "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": null, "reasoning_content": "Call the tool first.", "tool_calls": [{"id": "call_case", "type": "function", "function": {"name": "submit_scene", "arguments": "{\"files\":{}}"}}]}}],
+    "usage": {"prompt_tokens": 20, "completion_tokens": 7, "total_tokens": 27, "prompt_cache_hit_tokens": 5, "prompt_cache_miss_tokens": 15, "completion_tokens_details": {"reasoning_tokens": 3}}
+  },
+  "generation_error": {
+    "error": {"type": "server_error", "message": "Generation interrupted"},
+    "usage": {"prompt_tokens": 20, "completion_tokens": 7, "total_tokens": 27, "prompt_cache_hit_tokens": 5, "prompt_cache_miss_tokens": 15, "completion_tokens_details": {"reasoning_tokens": 3}}
+  }
+}

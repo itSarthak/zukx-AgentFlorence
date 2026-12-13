@@ -1,0 +1,28 @@
+{
+  "server_error": {"error": {"code": 503, "status": "UNAVAILABLE", "message": "Service unavailable"}},
+  "end": {
+    "responseId": "gemini-response",
+    "modelVersion": "gemini-3.8-flash",
+    "candidates": [{"content": {"role": "model", "parts": [{"text": "ok"}]}, "finishReason": "STOP"}],
+    "usageMetadata": {"promptTokenCount": 20, "cachedContentTokenCount": 5, "candidatesTokenCount": 7, "thoughtsTokenCount": 3, "totalTokenCount": 30}
+  },
+  "tool": {
+    "responseId": "gemini-response",
+    "modelVersion": "gemini-3.8-flash",
+    "candidates": [{"content": {"role": "model", "parts": [
+      {"text": "A thought summary.", "thought": true, "thoughtSignature": "--__"},
+      {"functionCall": {"name": "submit_scene", "args": {"files": {}}}, "thoughtSignature": "AQIDBA=="}
+    ]}, "finishReason": "STOP"}],
+    "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 7, "thoughtsTokenCount": 3, "totalTokenCount": 30}
+  },
+  "refusal": {
+    "responseId": "gemini-blocked",
+    "promptFeedback": {"blockReason": "SAFETY"},
+    "usageMetadata": {"promptTokenCount": 20, "totalTokenCount": 20}
+  },
+  "continuation": {
+    "responseId": "gemini-partial",
+    "candidates": [{"content": {"role": "model", "parts": [{"text": "partial"}]}, "finishReason": "CONTINUATION", "continuationToken": "AQIDBA=="}],
+    "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 7, "totalTokenCount": 27}
+  }
+}

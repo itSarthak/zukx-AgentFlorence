@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
+from agentflorence.core.errors import PriceMissingError
 from agentflorence.core.money import Money
 from agentflorence.core.run_config import ModelParams
 from agentflorence.core.usage import UsageLine
@@ -124,17 +125,25 @@ def input_upper_bound(request: GenerationRequest) -> int:
 
 
 def quote_tokens(
-    prices: PriceList, ref: str, request: GenerationRequest, max_output: int, at: datetime
+    prices: PriceList,
+    ref: str,
+    request: GenerationRequest,
+    max_output: int,
+    at: datetime,
+    *,
+    input_overhead: int = 0,
 ) -> Money:
-    # The dearest rate that could apply: peak window, and cache writes above plain input.
-    candidates = [p for p in prices.highest(ref, at) if p.per_million]
+    # The dearest rate may apply to the entire input or to a peak window.
+    candidates = prices.highest(ref, at)
+    max_input = input_upper_bound(request) + input_overhead
     worst = Decimal(0)
     currency = "USD"
     for price in candidates:
         rates = price.per_million
-        assert rates is not None
+        if rates is None:
+            raise PriceMissingError(f"no token price for {ref!r} on {at.date()}")
         amount = (
-            input_upper_bound(request) * max(rates.input, rates.cache_write)
+            max_input * max(rates.input, rates.cache_read, rates.cache_write)
             + max_output * rates.output
         ) / Decimal(1_000_000)
         if amount >= worst:
