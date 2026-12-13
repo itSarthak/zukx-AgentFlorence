@@ -3,6 +3,7 @@
 import base64
 import io
 import wave
+from array import array
 from decimal import Decimal
 
 import httpx
@@ -16,6 +17,7 @@ from agentflorence.core.money import Money
 from agentflorence.observability.cost import PriceList
 
 _STT_MODEL = "saaras:v4"
+_MAX_STT_SECONDS = 30
 _SPEAKERS = {"bulbul:v4-flash": "shubh_en_narration", "bulbul:v3": "shubh"}
 
 
@@ -32,6 +34,41 @@ class _Sarvam:
             httpx_client=http_client(transport, timeout=60),
             logging={"silent": True},
         )
+
+
+def _pieces(audio: bytes) -> list[tuple[float, bytes]]:
+    """Audio the instant endpoint accepts, each piece with the second it starts at.
+
+    Longer audio is cut once, at the quietest moment that leaves both halves short enough.
+    """
+    try:
+        with wave.open(io.BytesIO(audio)) as source:
+            params = source.getparams()
+            frames = source.readframes(params.nframes)
+    except (wave.Error, EOFError):
+        return [(0.0, audio)]
+    limit = _MAX_STT_SECONDS * params.framerate
+    width = params.sampwidth * params.nchannels
+    total = len(frames) // width
+    if total <= limit or params.sampwidth != 2:
+        return [(0.0, audio)]
+    window = params.framerate // 50
+    samples = array("h", frames)
+
+    def loudness(start: int) -> tuple[int, int]:
+        span = samples[start * params.nchannels : (start + window) * params.nchannels]
+        return sum(map(abs, span)), abs(start + window // 2 - total // 2)
+
+    lowest, highest = max(total - limit, 0), min(limit, total) - window
+    cut = min(range(lowest, highest + 1, window), key=loudness) + window // 2
+    pieces = []
+    for start, end in ((0, cut), (cut, total)):
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as piece:
+            piece.setparams(params)
+            piece.writeframes(frames[start * width : end * width])
+        pieces.append((start / params.framerate, buffer.getvalue()))
+    return pieces
 
 
 class SarvamTTS(_Sarvam):
@@ -110,6 +147,18 @@ class SarvamTranscriber(_Sarvam):
         )
 
     async def transcribe(self, audio: bytes, language: str) -> Transcript:
+        texts: list[str] = []
+        words: list[Word] = []
+        for offset, piece in _pieces(audio):
+            heard = await self._transcribe(piece, language)
+            texts.append(heard.text)
+            words += [
+                Word(text=word.text, start=word.start + offset, end=word.end + offset)
+                for word in heard.words
+            ]
+        return Transcript(text=" ".join(texts), words=words)
+
+    async def _transcribe(self, audio: bytes, language: str) -> Transcript:
         try:
             result = await self._client.speech_to_text.transcribe(
                 file=("narration.wav", audio, "audio/wav"),

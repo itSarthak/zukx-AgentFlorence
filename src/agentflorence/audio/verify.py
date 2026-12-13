@@ -8,7 +8,8 @@ from typing import Any
 from agentflorence.core.numbers import numbers_in
 
 MIN_SECONDS = 20.0
-MAX_SECONDS = 30.0
+# The script aims for 20-30 s. A take that runs a little over is still accepted.
+MAX_SECONDS = 35.0
 MAX_DIFFERENT = 0.10
 
 

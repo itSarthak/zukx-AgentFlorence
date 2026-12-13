@@ -78,9 +78,9 @@ def test_a_bad_narration_reopens_approval_with_the_reason(app: Harness) -> None:
     run = app.start()
     app.drain()
     app.pick(run)
-    app.approve(run, voice={"provider": "fake", "other": {"fake_duration_s": 33}})
+    app.approve(run, voice={"provider": "fake", "other": {"fake_duration_s": 36}})
     pause = app.open_pause(run)
-    assert pause["kind"] == "approval" and "33" in pause["reason"]
+    assert pause["kind"] == "approval" and "36" in pause["reason"]
     assert app.branch(run)["narration"] is None
     assert not [j for j in app.renderer.jobs]
     with app.services.sessions() as session:

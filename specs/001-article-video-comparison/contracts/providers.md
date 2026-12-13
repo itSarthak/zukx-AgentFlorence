@@ -67,7 +67,7 @@ shape for both voices. Each request is journaled as its own call.
 
 1. Synthesize.
 2. Normalise loudness and silence with fixed ffmpeg settings. Keep the raw and processed bytes.
-3. Check duration (20-30 s) before transcribing.
+3. Check duration (20-35 s) before transcribing.
 4. Transcribe the processed audio. This happens for both voices: provider timing from the input text
    cannot verify what was spoken.
 5. Word timings: ElevenLabs from its timing endpoint mapped onto the processed audio; Sarvam from the

@@ -305,3 +305,32 @@ async def test_a_rejected_voice_request_says_why_without_leaking_the_key(name: s
     with pytest.raises(ProviderError) as raised:
         await adapter.synthesize(request)
     assert str(raised.value).endswith("(HTTP 400): Unknown speaker, key [key]")
+
+
+async def test_sarvam_transcribes_long_audio_in_pieces_cut_at_a_pause() -> None:
+    from agentflorence.audio.sarvam import SarvamTranscriber
+
+    rate = 8_000
+    loud = (b"\x00\x40\x00\xc0") * (rate // 2)  # one second of signal
+    quiet = bytes(rate * 2)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        wav.writeframes(loud * 18 + quiet + loud * 14)  # 33 s with one pause at 18-19 s
+    sent: list[float] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        body = request.content
+        with wave.open(io.BytesIO(body[body.index(b"RIFF") :])) as piece:
+            sent.append(piece.getnframes() / piece.getframerate())
+        word = {"text": f"part{len(sent)}", "start": 0.5, "end": 1.0}
+        return httpx.Response(200, json={"transcript": word["text"], "words": [word]})
+
+    adapter = SarvamTranscriber(PRICES, "key", transport=httpx.MockTransport(reply))
+    heard = await adapter.transcribe(buffer.getvalue(), "en-IN")
+
+    # The instant endpoint refuses more than 30 s, and a cut mid-word would garble that word.
+    assert len(sent) == 2 and all(seconds <= 30 for seconds in sent)
+    assert 18 <= sent[0] <= 19 and sum(sent) == pytest.approx(33)
+    assert heard.text == "part1 part2"
+    assert [word.start for word in heard.words] == pytest.approx([0.5, sent[0] + 0.5])

@@ -52,9 +52,10 @@ def test_processed_audio_and_transcript_timings_survive_resume(
     publish_readiness(
         services.sessions,
         services.registry.digest,
-        {"ANTHROPIC_API_KEY": True, "ELEVENLABS_API_KEY": True},
+        {"ANTHROPIC_API_KEY": True, "DEEPSEEK_API_KEY": True, "ELEVENLABS_API_KEY": True},
     )
-    services.providers.override("anthropic", app.llm)
+    for provider in ("anthropic", "deepseek"):  # whichever the configured reviewer uses
+        services.providers.override(provider, app.llm)
     services.tts["elevenlabs"] = TimedVoice()
     stt = ListeningVoice()
     services.transcribers["elevenlabs"] = stt
@@ -118,7 +119,7 @@ def test_long_audio_reopens_approval_without_transcription(app: Harness) -> None
     rid = app.start()
     app.drain()
     app.pick(rid)
-    app.approve(rid, voice={"provider": "fake", "other": {"fake_duration_s": 33}})
+    app.approve(rid, voice={"provider": "fake", "other": {"fake_duration_s": 36}})
     assert app.open_pause(rid)["kind"] == "approval"
     with app.services.sessions() as session:
         assert session.scalars(
@@ -127,5 +128,5 @@ def test_long_audio_reopens_approval_without_transcription(app: Harness) -> None
             )
         ).all() == ["tts"]
     # Another identical failure still needs a fresh unresolved pause.
-    app.approve(rid, voice={"provider": "fake", "other": {"fake_duration_s": 33}})
+    app.approve(rid, voice={"provider": "fake", "other": {"fake_duration_s": 36}})
     assert app.open_pause(rid)["kind"] == "approval"

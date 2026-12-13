@@ -211,7 +211,7 @@ that only the accepted one appears in the plan and script.
 - The article is empty, too short to support one idea, or larger than the accepted size.
 - The article contains text that reads as instructions to a model. It is treated as content only.
 - A plan has fewer than 65 or more than 100 script words, including after the user's edits.
-- Narration comes out shorter than 20 or longer than 30 seconds.
+- Narration comes out shorter than 20 or longer than 35 seconds.
 - The spoken transcript differs from the approved script by more than the tolerance.
 - A required API key is missing for a selected model or voice.
 - A provider times out, rate-limits or returns malformed output.
@@ -264,7 +264,8 @@ that only the accepted one appears in the plan and script.
 
 - **FR-014**: Delivery MUST require every gate to pass on a clean copy of the fixed engine: theme
   rules; allowed imports only; no wall-clock animation; no network access from scene code; no text
-  overflow or overlap; nothing essential in the bottom 300 px; narration of 20-30 seconds;
+  overflow or overlap; nothing essential in the bottom 300 px; narration of 20-35 seconds (scripts aim for
+  20-30; up to 35 is accepted);
   transcript matching the script within the configured tolerance; cues in order; every on-screen
   number present in the approved plan; and video codec, pixel format, colour range, frame size,
   frame rate, duration and loudness.

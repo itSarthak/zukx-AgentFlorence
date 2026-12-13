@@ -5,7 +5,7 @@ from agentflorence.core.numbers import numbers_in
 
 
 @pytest.mark.parametrize(
-    ("seconds", "passes"), [(20.0, True), (25.0, True), (30.0, True), (19.9, False), (30.1, False)]
+    ("seconds", "passes"), [(20.0, True), (30.0, True), (35.0, True), (19.9, False), (35.1, False)]
 )
 def test_duration_gate(seconds: float, passes: bool) -> None:
     outcome = check_duration(seconds)
