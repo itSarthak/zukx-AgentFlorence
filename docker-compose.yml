@@ -26,7 +26,10 @@ services:
   api:
     <<: *app
     command: ["python", "-m", "agentflorence.api.app"]
-    environment: *app-env
+    # Listens on every interface inside its container; the port is published to loopback only.
+    environment:
+      <<: *app-env
+      API_BIND: 0.0.0.0
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["artifacts:/data"]
     networks: [edge, db]
@@ -59,6 +62,26 @@ services:
     image: agentflorence-renderer:local
     restart: unless-stopped
     networks: [render]
+    # Model-written code runs here: nothing to steal, nowhere to go, little to use (FR-041).
+    user: node
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+      - /home/node:size=128m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:renderer/seccomp.json
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 4
+    pids_limit: 512
+    shm_size: 512m
+    init: true
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8100/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 12
 
   postgres:
     image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
