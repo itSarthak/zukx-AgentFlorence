@@ -304,7 +304,7 @@ removed.
 - [X] T135 [US5] Add `live-smoke` to `Makefile` and `tests/live/test_smoke.py` marked `live`, excluded from `make test`, printing expected cost and stopping unless `CONFIRM=1`
 - [ ] T136 [US5] **[OWNER APPROVAL]** Run one smoke call per configured model and voice provider with `tests/live/test_smoke.py` (expected under US$0.50 in total); record sanitised fixtures in `tests/fixtures/providers/` and fix contract differences in the adapters
 - [ ] T137 [US5] **[OWNER APPROVAL]** Produce one real video per writer (Claude, Gemini, DeepSeek), each capped at US$5; record cost, tokens, time, gate failures and render result in research.md
-- [ ] T138 [US5] Update `README.md` (keys, live mode), run `make test lint`, commit
+- [X] T138 [US5] Update `README.md` (keys, live mode), run `make test lint`, commit
 
 ---
 
