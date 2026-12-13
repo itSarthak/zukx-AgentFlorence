@@ -262,7 +262,7 @@ removed.
 - [X] T111 [P] [US5] Write `tests/contract/test_gemini_adapter.py`, running the shared contract plus: `thinking_level`, temperature disabled on 3.6 Flash and newer, signed thought parts replayed unchanged, usage mapping
 - [X] T112 [P] [US5] Write `tests/contract/test_deepseek_adapter.py`, running the shared contract plus: `json_object` only, `reasoning_content` replayed with tools, cache hit and miss mapping, peak and off-peak price
 - [X] T113 [P] [US5] Write `tests/contract/test_openai_compat_adapter.py`, running the shared contract plus: only declared capabilities used, missing usage stays unknown
-- [ ] T114 [P] [US5] Write `tests/integration/test_preflight.py`: each row of contracts/config-files.md "Preflight rules", stale or missing readiness rejects live start, degradations recorded on the run (FR-020, FR-021)
+- [X] T114 [P] [US5] Write `tests/integration/test_preflight.py`: each row of contracts/config-files.md "Preflight rules", stale or missing readiness rejects live start, degradations recorded on the run (FR-020, FR-021)
 
 ### Models: implementation
 
@@ -270,38 +270,38 @@ removed.
 - [X] T116 [P] [US5] Implement `src/agentflorence/providers/gemini.py`
 - [X] T117 [P] [US5] Implement `src/agentflorence/providers/deepseek.py`
 - [X] T118 [P] [US5] Implement `src/agentflorence/providers/openai_compat.py`
-- [ ] T119 [US5] Add bounded retry of transient errors, each retry a new journaled call, to `src/agentflorence/observability/paid_call.py`
-- [ ] T120 [US5] Add real model entries with capabilities and `reviewer` to `config/models.yaml` and dated prices, peak windows and `excluded_dates` to `config/prices.yaml`, confirmed against each official pricing page (FR-018, FR-019)
-- [ ] T121 [US5] Publish key presence (never values) from the worker to `readiness` in `src/agentflorence/workflow/worker.py` and implement preflight in `src/agentflorence/api/service.py` and `routes/preflight.py`
-- [ ] T122 [US5] Extend the config schema route with per-model control support and disabled reasons in `src/agentflorence/api/routes/config.py`; add `models`, `preflight` to `src/agentflorence/api/client.py`
-- [ ] T123 [US5] Build the full configuration panel from the schema (prompts, models, temperature, max tokens, effort, limits, shared-step model) in `ui/src/features/config/` with `ui/src/features/config/config.test.tsx` written first, and add the same settings to `notebooks/01_run_and_compare.ipynb` (FR-023)
+- [X] T119 [US5] Add bounded retry of transient errors, each retry a new journaled call, to `src/agentflorence/observability/paid_call.py`
+- [X] T120 [US5] Add real model entries with capabilities and `reviewer` to `config/models.yaml` and dated prices, peak windows and `excluded_dates` to `config/prices.yaml`, confirmed against each official pricing page (FR-018, FR-019)
+- [X] T121 [US5] Publish key presence (never values) from the worker to `readiness` in `src/agentflorence/workflow/worker.py` and implement preflight in `src/agentflorence/api/service.py` and `routes/preflight.py`
+- [X] T122 [US5] Extend the config schema route with per-model control support and disabled reasons in `src/agentflorence/api/routes/config.py`; add `models`, `preflight` to `src/agentflorence/api/client.py`
+- [X] T123 [US5] Build the full configuration panel from the schema (prompts, models, temperature, max tokens, effort, limits, shared-step model) in `ui/src/features/config/` with `ui/src/features/config/config.test.tsx` written first, and add the same settings to `notebooks/01_run_and_compare.ipynb` (FR-023)
 
 ### Voice: tests
 
 - [X] T124 [P] [US5] Add Sarvam and ElevenLabs cases to `tests/contract/test_voice_contract.py`: identical timing shape, characters billed, only supported settings sent (FR-022)
-- [ ] T125 [P] [US5] Write `tests/integration/test_narration_pipeline.py`: processing keeps raw and processed bytes; audio over 30 s is rejected before transcription; each request is its own journaled call; changed silence or tempo discards provider timings; failure reopens approval; frozen bytes survive resume
+- [X] T125 [P] [US5] Write `tests/integration/test_narration_pipeline.py`: processing keeps raw and processed bytes; audio over 30 s is rejected before transcription; each request is its own journaled call; changed silence or tempo discards provider timings; failure reopens approval; frozen bytes survive resume
 
 ### Voice: implementation
 
 - [X] T126 [P] [US5] Implement synthesis (`bulbul:v4-flash`, `bulbul:v3`) and transcription (`saaras:v4`, word timestamps) in `src/agentflorence/audio/sarvam.py`
 - [X] T127 [P] [US5] Implement `with-timestamps` synthesis and `scribe_v3` transcription in `src/agentflorence/audio/elevenlabs.py`
 - [X] T128 [P] [US5] Implement fixed two-pass loudness and silence processing, as in `reference/short-video-pipeline/assets/template/scripts/tts.mjs`, in `src/agentflorence/audio/process.py`
-- [ ] T129 [US5] Implement word alignment to script words for both providers in `src/agentflorence/audio/align.py` and the synthesize, check, transcribe, align, verify, freeze sequence in `src/agentflorence/workflow/nodes/narration.py`
-- [ ] T130 [US5] Add voice prices to `config/prices.yaml`, voice controls to `ui/src/features/config/` and the notebook, and provider settings to the config schema
+- [X] T129 [US5] Implement word alignment to script words for both providers in `src/agentflorence/audio/align.py` and the synthesize, check, transcribe, align, verify, freeze sequence in `src/agentflorence/workflow/nodes/narration.py`
+- [X] T130 [US5] Add voice prices to `config/prices.yaml`, voice controls to `ui/src/features/config/` and the notebook, and provider settings to the config schema
 
 ### Scene writer and reviewer with real models: tests
 
-- [ ] T131 [P] [US5] Write `tests/integration/test_writer_tools.py`: native tool calls and validated JSON actions map to the same operations; tool inputs are validated; history is append-only; turn limit stops the loop; a writer without image input receives written diagnostics and the run is marked assisted; theme version is recorded (FR-009, FR-021)
+- [X] T131 [P] [US5] Write `tests/integration/test_writer_tools.py`: native tool calls and validated JSON actions map to the same operations; tool inputs are validated; history is append-only; turn limit stops the loop; a writer without image input receives written diagnostics and the run is marked assisted; theme version is recorded (FR-009, FR-021)
 
 ### Scene writer and reviewer: implementation
 
-- [ ] T132 [P] [US5] Write `prompts/scene_writer/` and `prompts/reviewer/` with the scene rules of contracts/renderer.md and theme context loader in `src/agentflorence/agents/theme_context.py` (tokens, component reference, checklist)
-- [ ] T133 [US5] Extend `src/agentflorence/agents/scene_writer.py` with native tools, JSON actions, continuation replay and image input
-- [ ] T134 [US5] Extend `src/agentflorence/agents/reviewer.py` to use the fixed vision model and give written diagnostics to writers without image input
+- [X] T132 [P] [US5] Write `prompts/scene_writer/` and `prompts/reviewer/` with the scene rules of contracts/renderer.md and theme context loader in `src/agentflorence/agents/theme_context.py` (tokens, component reference, checklist)
+- [X] T133 [US5] Extend `src/agentflorence/agents/scene_writer.py` with native tools, JSON actions, continuation replay and image input
+- [X] T134 [US5] Extend `src/agentflorence/agents/reviewer.py` to use the fixed vision model and give written diagnostics to writers without image input
 
 ### Live checks
 
-- [ ] T135 [US5] Add `live-smoke` to `Makefile` and `tests/live/test_smoke.py` marked `live`, excluded from `make test`, printing expected cost and stopping unless `CONFIRM=1`
+- [X] T135 [US5] Add `live-smoke` to `Makefile` and `tests/live/test_smoke.py` marked `live`, excluded from `make test`, printing expected cost and stopping unless `CONFIRM=1`
 - [ ] T136 [US5] **[OWNER APPROVAL]** Run one smoke call per configured model and voice provider with `tests/live/test_smoke.py` (expected under US$0.50 in total); record sanitised fixtures in `tests/fixtures/providers/` and fix contract differences in the adapters
 - [ ] T137 [US5] **[OWNER APPROVAL]** Produce one real video per writer (Claude, Gemini, DeepSeek), each capped at US$5; record cost, tokens, time, gate failures and render result in research.md
 - [ ] T138 [US5] Update `README.md` (keys, live mode), run `make test lint`, commit
