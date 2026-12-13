@@ -24,6 +24,8 @@ _FILE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*\.jsx")
 MAX_FILES = 6
 MAX_BYTES = 200 * 1024
 MAX_STILLS = 6
+# Replies in a row that may ask for nothing new. Every reply is paid for.
+MAX_STALLED_REPLIES = 4
 
 
 def _object(**properties: dict[str, Any]) -> dict[str, Any]:
@@ -266,6 +268,9 @@ def write_scene(
     """Return the first submitted scene that passes every gate, within the retry and turn limits."""
     loop = _Loop(tools, images, diagnose)
     history = [opening]
+    asked: set[str] = set()
+    stalled = 0
+    cut_off = False
     for turn in range(max_turns):
         result = turn_of(list(history), turn)
         if result.stop_reason == "refusal":
@@ -281,19 +286,15 @@ def write_scene(
         parts: list[TextPart | ImagePart | ToolResultPart] = []
         frames: list[ImagePart] = []
         calls = result.tool_calls
+        unreadable = False
         if not native_tools and not cut_off:
             try:
                 calls = [_json_action(result.content, turn)]
             except ValueError:
-                history.append(
-                    Message(
-                        role="user",
-                        content=[
-                            TextPart(text="Reply with one JSON action containing name and input."),
-                        ],
-                    )
-                )
-                continue
+                calls, unreadable = [], True
+        new = {f"{call.name} {json.dumps(call.input, sort_keys=True)}" for call in calls} - asked
+        asked |= new
+        failures = loop.failures
         for call in calls:
             started = time.monotonic()
             part, images_ = loop.call(call, turn)
@@ -308,7 +309,9 @@ def write_scene(
         if loop.scene is not None and loop.checked and loop.passed and not looking:
             return loop.scene
         if not calls:
-            if cut_off:
+            if unreadable:
+                parts.append(TextPart(text="Reply with one JSON action containing name and input."))
+            elif cut_off:
                 parts.append(TextPart(text="Your reply was cut off. Submit a shorter scene."))
             elif loop.scene is not None and not loop.checked:
                 report, frames = loop.check(turn)
@@ -319,9 +322,20 @@ def write_scene(
                 parts.append(TextPart(text="Submit the scene with submit_scene."))
         if loop.failures > retries:
             raise SceneRejectedError(loop.reason)
+        # Going round in circles: nothing new was asked for and nothing new was learned. Failed
+        # checks are limited by `retries` above, so a turn that ran one does not count.
+        stalled = 0 if new or loop.failures > failures else stalled + 1
+        if stalled >= MAX_STALLED_REPLIES:
+            break
         history.append(Message(role="user", content=[*parts, *frames]))
     if loop.scene is not None and not loop.checked:
         loop.check(max_turns)
     if loop.scene is not None and loop.checked and loop.passed:
         return loop.scene
+    if stalled >= MAX_STALLED_REPLIES:
+        limit = " (it kept hitting its reply limit)" if cut_off else ""
+        raise SceneRejectedError(
+            f"the model made no progress in {stalled} replies in a row{limit}; "
+            "lower its effort or choose another model"
+        )
     raise SceneRejectedError(f"the turn limit was reached: {loop.reason}")

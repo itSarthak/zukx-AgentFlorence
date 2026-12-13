@@ -371,3 +371,49 @@ def test_a_smoke_run_of_every_configured_model_stays_under_its_cap() -> None:
         providers = model_providers(settings, prices, smoke, keys)
         total += sum((providers.for_model(r.model).quote(r).amount for r in requests), Decimal(0))
     assert total < CAP_USD
+
+
+@pytest.mark.parametrize(
+    ("kind", "asked"),
+    [("cut_off", 4), ("chatting", 4), ("same_request", 5), ("one_new_request", 8)],
+)
+def test_the_writer_stops_when_it_is_going_round_in_circles(kind: str, asked: int) -> None:
+    from agentflorence.agents.scene_writer import Checked, Scene, SceneRejectedError, write_scene
+    from agentflorence.providers.base import GenerationResult, Message, TextPart, ToolCall
+
+    class Tools:
+        def check(self, scene: Scene, turn: int) -> Checked:
+            return Checked(True)
+
+        def stills(self, scene: Scene, times: list[float], turn: int) -> list[bytes]:
+            return []
+
+        def record(self, call: object, result: object, turn: int, elapsed_ms: int) -> None:
+            pass
+
+    turns: list[int] = []
+
+    def turn(history: list[Message], index: int) -> GenerationResult:
+        turns.append(index)
+        repeats = kind == "same_request" or (kind == "one_new_request" and index == 3)
+        calls = [ToolCall(id=str(index), name="render_stills", input={"times": [1.0]})]
+        return GenerationResult(
+            stop_reason="max_tokens" if kind == "cut_off" else "end",
+            tool_calls=calls if repeats else [],
+            served_model="writer",
+            usage=[],
+            provider_request_id="test",
+            latency_ms=1,
+        )
+
+    with pytest.raises(SceneRejectedError, match="no progress"):
+        write_scene(
+            turn,
+            Tools(),
+            Message(role="user", content=[TextPart(text="Write a scene")]),
+            retries=3,
+            max_turns=40,
+            images=False,
+        )
+    # Every reply is paid for, so a few useless ones in a row end the attempt.
+    assert len(turns) == asked
