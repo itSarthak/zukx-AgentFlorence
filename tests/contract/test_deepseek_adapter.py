@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -16,7 +17,9 @@ async def test_json_object_and_cache_usage() -> None:
     (sent,) = case.wire.requests
     assert case.wire.paths == ["https://api.deepseek.com/chat/completions"]
     assert sent["response_format"] == {"type": "json_object"}
-    assert "JSON" in sent["messages"][0]["content"]
+    instruction = sent["messages"][0]["content"]
+    # JSON mode takes no schema, so it is written out, and priced with the rest of the input.
+    assert "JSON" in instruction and json.dumps(SCHEMA) in instruction
     assert sent["reasoning_effort"] == "high"
     assert "temperature" not in sent
     assert not case.adapter.capabilities(case.model).structured_output
@@ -39,7 +42,12 @@ async def test_json_object_and_cache_usage() -> None:
         ).cost_usd == (Decimal(expected))
     assert (
         case.adapter.quote(request).amount
-        == (Decimal(input_upper_bound(request)) * Decimal("0.3") + 100 * Decimal("1.2")) / 1_000_000
+        == (
+            Decimal(input_upper_bound(request) + len(instruction) - len(request.system))
+            * Decimal("0.3")
+            + 100 * Decimal("1.2")
+        )
+        / 1_000_000
     )
 
 

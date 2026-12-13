@@ -1,5 +1,6 @@
 """DeepSeek's Chat Completions extensions for thinking and cache accounting."""
 
+import json
 from typing import Any
 
 from openai.types.chat import ChatCompletion, ChatCompletionMessage
@@ -32,9 +33,12 @@ class DeepSeekLLM(OpenAICompatLLM):
         return options
 
     def _system(self, request: GenerationRequest) -> str:
-        # The API requires an instruction to produce JSON whenever JSON mode is enabled.
+        # JSON mode takes no schema, and the API requires the word JSON in the instructions.
         if request.output_schema is not None:
-            return request.system + "\nReturn a JSON object."
+            schema = json.dumps(request.output_schema)
+            return (
+                f"{request.system}\nReturn a JSON object that matches this JSON Schema:\n{schema}"
+            )
         return request.system
 
     def _assistant(self, message: ChatCompletionMessage) -> dict[str, Any]:

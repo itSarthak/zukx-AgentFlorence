@@ -91,7 +91,16 @@ class OpenAICompatLLM:
             if "max_output_tokens" in entry.capabilities.params
             else entry.max_output_tokens
         )
-        return quote_tokens(self._prices, entry.price_ref, request, limit, datetime.now(UTC))
+        # Instructions an adapter adds to the system prompt are input too.
+        added = len(self._system(request).encode()) - len(request.system.encode())
+        return quote_tokens(
+            self._prices,
+            entry.price_ref,
+            request,
+            limit,
+            datetime.now(UTC),
+            input_overhead=added,
+        )
 
     def _options(self, request: GenerationRequest, entry: ModelEntry) -> dict[str, Any]:
         caps = entry.capabilities
