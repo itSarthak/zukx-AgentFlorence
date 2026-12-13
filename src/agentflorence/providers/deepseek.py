@@ -30,6 +30,9 @@ class DeepSeekLLM(OpenAICompatLLM):
             options.pop("temperature", None)
         elif "temperature" in options:
             options["reasoning_effort"] = "none"
+        elif request.tools:
+            # The default is "high", which can spend the whole reply limit before any code.
+            options["reasoning_effort"] = "low"
         return options
 
     def _system(self, request: GenerationRequest) -> str:

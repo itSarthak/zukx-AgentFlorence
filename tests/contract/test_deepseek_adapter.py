@@ -81,3 +81,22 @@ async def test_generation_failure_with_usage_is_billed() -> None:
     ((line, ref),) = raised.value.usage
     assert line.output_tokens == 7
     assert ref == "deepseek/deepseek-flash"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "sent_effort"),
+    [
+        ({"tools": [TOOL]}, "low"),
+        ({"tools": [TOOL], "params": {"effort": "high"}}, "high"),
+        ({}, None),
+    ],
+    ids=["writing_with_tools", "owner_choice", "plain_step"],
+)
+async def test_long_thinking_is_off_by_default_when_writing_with_tools(
+    overrides: dict[str, object], sent_effort: str | None
+) -> None:
+    case = make_case("deepseek")
+    await case.adapter.generate(make(case.model, **overrides))
+    (sent,) = case.wire.requests
+    # DeepSeek thinks at "high" unless told otherwise, and can spend a whole reply doing it.
+    assert sent.get("reasoning_effort") == sent_effort
