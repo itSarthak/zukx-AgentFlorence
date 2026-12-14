@@ -1,4 +1,7 @@
-// Mirrors themes/manim-style-ui/tokens/tokens.json. The theme gate checks scene colours against it.
+// The writer is shown tokens.json, so every name in it is on `theme` too. `C` holds the short colour
+// names the components use. The theme gate checks scene colours against the tokens.
+import tokens from "../../themes/manim-style-ui/tokens/tokens.json" with { type: "json" };
+
 export const C = Object.freeze({
   background: "#000000",
   white: "#FFFFFF",
@@ -18,7 +21,8 @@ export const C = Object.freeze({
 });
 
 export const theme = Object.freeze({
-  color: C,
+  ...tokens,
+  color: Object.freeze({ ...tokens.color, ...C }),
   width: 1080,
   height: 1920,
   centerX: 540,
