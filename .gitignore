@@ -24,3 +24,20 @@ pgdata/
 .pytest_cache/
 .import_linter_cache/
 .ipynb_checkpoints/
+# Images, video and audio stay out of the repository.
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico
+*.mov
+*.webm
+*.mkv
+*.avi
+*.m4a
+*.ogg
+# Files that belong to one machine.
+.DS_Store
+.claude/
+*.log
