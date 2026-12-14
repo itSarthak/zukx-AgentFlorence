@@ -41,8 +41,21 @@ the trace of every step and call, with inputs, outputs and media. Export the his
 as JSON. A copy of the timings also goes to the trace viewer on http://127.0.0.1:5500; the database
 remains the record.
 
-Paste an article and start. Pick an angle, edit and approve the script, then watch the video and rate
-it. Every step shows its time, cost and tokens; a figure the provider did not report reads "unknown".
+Paste an article and press **Start from the first step**. Pick an angle, edit and approve the script,
+then watch the video and rate it. Every step shows its time, cost and tokens; a figure the provider
+did not report reads "unknown".
+
+The run screen draws the workflow graph. A step is blue while it runs, yellow while it waits for you,
+green once done and red if it failed. **Activity** lists each model call, tool call, voice,
+transcription and render as it happens, with what it produced; **Show full input** fetches what was
+sent. Updates arrive per call, not word by word.
+
+Select a step in the graph to filter the activity to it, then:
+
+- **Play from here** replays the recorded run from that step. Nothing is called and nothing is spent.
+- **Re-run from this step** makes a new branch that reuses the earlier work from the LangGraph
+  checkpoint and calls the models again from that step on. A pause you re-run asks you again. The
+  original branch is kept, and in live mode the new calls cost money, up to the same limits.
 
 Before starting, set the maximum cost, model turns and working minutes. Time waiting for a decision
 or a worker is excluded from working time. The run shows which limit stopped a branch.

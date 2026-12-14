@@ -1,7 +1,8 @@
-import { Checkbox, MultiSelect, NativeSelect, NumberInput, SimpleGrid, Stack, Textarea, TextInput } from "@mantine/core";
+import { Checkbox, MultiSelect, NativeSelect, NumberInput, SimpleGrid, Textarea, TextInput } from "@mantine/core";
 import { useState } from "react";
 
 import type { ConfigSchema, Model, Theme, Voice, WorkingLimits } from "../../api/client";
+import { Tile } from "./Tile";
 import { VoiceFields } from "./VoiceFields";
 
 type FieldValues = Record<string, string | number>;
@@ -80,7 +81,7 @@ function LimitFields({ schema, shared, limits, onChange }: {
   onChange: (next: FieldValues) => void;
 }) {
   return (
-    <SimpleGrid cols={{ base: 1, sm: 3 }}>
+    <SimpleGrid cols={{ base: 1, xs: 2 }}>
       {limitKeys.map((name) => {
         const field = schema?.schema?.$defs.Limits?.properties?.[name];
         const defaults = shared ? schema?.defaults.shared_limits : schema?.defaults.limits;
@@ -124,8 +125,8 @@ export function ConfigPanel({ draft, update, schema, models, themes }: {
   const repetition = schema?.schema?.properties?.repetitions;
 
   return (
-    <Stack>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+    <>
+      <Tile title="Models">
         <NativeSelect label="Mode" value={draft.mode} description={comparisons}
           data={modes.map((value) => ({ value, label: modeLabels[value] ?? value, disabled: value !== "single" && !!comparisons }))}
           onChange={(event) => update({ mode: event.currentTarget.value, models: draft.models.slice(0, 1) })}
@@ -144,23 +145,36 @@ export function ConfigPanel({ draft, update, schema, models, themes }: {
           data={[{ value: "", label: "Select a shared model", disabled: true }, ...modelChoices]}
           onChange={(event) => update({ shared_model: event.currentTarget.value })}
         />
+      </Tile>
+      <Tile title="Look and voice">
         <NativeSelect label="Theme" value={draft.theme}
           data={themes.length ? themes.map((theme) => ({ value: theme.name, label: theme.name, disabled: !theme.ready })) : [draft.theme]}
           onChange={(event) => update({ theme: event.currentTarget.value })}
         />
-      </SimpleGrid>
-      <Checkbox label="Research" checked={draft.research} disabled={!!research}
-        description={research} onChange={(event) => update({ research: event.currentTarget.checked })}
-      />
-      <LimitFields schema={schema} limits={draft.limits} onChange={(limits) => update({ limits })} />
-      {draft.mode === "scene_writer" && <LimitFields shared schema={schema} limits={draft.shared_limits}
-        onChange={(shared_limits) => update({ shared_limits })} />}
-      <VoiceFields catalog={schema?.voices} value={draft.voice} onChange={(voice) => update({ voice })} />
-      <NativeSelect label="Step settings" value={step}
-        data={steps.map((value) => ({ value, label: value.replaceAll("_", " ") }))}
-        onChange={(event) => setStep(event.currentTarget.value)}
-      />
-      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <VoiceFields catalog={schema?.voices} value={draft.voice} onChange={(voice) => update({ voice })} />
+      </Tile>
+      <Tile title="Limits">
+        <LimitFields schema={schema} limits={draft.limits} onChange={(limits) => update({ limits })} />
+        {draft.mode === "scene_writer" && <LimitFields shared schema={schema} limits={draft.shared_limits}
+          onChange={(shared_limits) => update({ shared_limits })} />}
+      </Tile>
+      <Tile title="Direction">
+        <Checkbox label="Research" checked={draft.research} disabled={!!research}
+          description={research} onChange={(event) => update({ research: event.currentTarget.checked })}
+        />
+        <TextInput label="Script instructions" value={draft.script_instructions}
+          onChange={(event) => update({ script_instructions: event.currentTarget.value })}
+        />
+        <TextInput label="Audio instructions" value={draft.audio_instructions}
+          onChange={(event) => update({ audio_instructions: event.currentTarget.value })}
+        />
+      </Tile>
+      <Tile title="Per-step tuning" span={8}>
+        <NativeSelect label="Step settings" value={step}
+          data={steps.map((value) => ({ value, label: value.replaceAll("_", " ") }))}
+          onChange={(event) => setStep(event.currentTarget.value)}
+        />
+        <SimpleGrid cols={{ base: 1, sm: 3 }}>
         {Object.entries(paramLabels).map(([name, label]) => {
           const enabled = supports(name);
           const value = enabled ? draft.step_params[step]?.[name] ?? "" : "";
@@ -179,23 +193,18 @@ export function ConfigPanel({ draft, update, schema, models, themes }: {
             />
           );
         })}
-      </SimpleGrid>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        {(["system", "user"] as const).map((kind) => (
-          <Textarea key={kind} label={kind === "system" ? "System prompt" : "User prompt"}
-            placeholder="Versioned default" autosize minRows={2} value={draft.prompts[step]?.[kind] ?? ""}
-            onChange={(event) => update({ prompts: { ...draft.prompts, [step]: {
-              ...draft.prompts[step], [kind]: event.currentTarget.value,
-            } } })}
-          />
-        ))}
-        <TextInput label="Script instructions" value={draft.script_instructions}
-          onChange={(event) => update({ script_instructions: event.currentTarget.value })}
-        />
-        <TextInput label="Audio instructions" value={draft.audio_instructions}
-          onChange={(event) => update({ audio_instructions: event.currentTarget.value })}
-        />
-      </SimpleGrid>
-    </Stack>
+        </SimpleGrid>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          {(["system", "user"] as const).map((kind) => (
+            <Textarea key={kind} label={kind === "system" ? "System prompt" : "User prompt"}
+              placeholder="Versioned default" autosize minRows={2} maxRows={8} value={draft.prompts[step]?.[kind] ?? ""}
+              onChange={(event) => update({ prompts: { ...draft.prompts, [step]: {
+                ...draft.prompts[step], [kind]: event.currentTarget.value,
+              } } })}
+            />
+          ))}
+        </SimpleGrid>
+      </Tile>
+    </>
   );
 }

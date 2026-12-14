@@ -2,7 +2,6 @@
 
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from itertools import pairwise
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -13,24 +12,12 @@ from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
 from sqlalchemy.orm import Session, sessionmaker
 
+from agentflorence.core.graph import EDGES, STEPS
 from agentflorence.storage.queue import guard_checkpoint
 from agentflorence.workflow.state import RunState
 
 # LangGraph's node overloads do not accept a plain Callable alias.
 Node = Any
-
-UPSTREAM = (
-    "ingest",
-    "angles",
-    "angle_pause",
-    "research",
-    "research_pause",
-    "plan",
-    "critique",
-    "approval_pause",
-    "narration",
-)
-PRODUCTION = ("scene", "review", "render", "deliver")
 
 
 class FencedSaver(PostgresSaver):
@@ -85,13 +72,11 @@ def _after_narration(state: RunState) -> str:
 
 def build_graph(nodes: Mapping[str, Node], saver: PostgresSaver) -> Any:
     graph = StateGraph(RunState)
-    for name in (*UPSTREAM, *PRODUCTION):
+    for name in STEPS:
         graph.add_node(name, nodes[name])
     graph.add_conditional_edges(START, _start, ["ingest", "scene"])
-    for source, target in pairwise(UPSTREAM):
-        graph.add_edge(source, target)
     graph.add_conditional_edges("narration", _after_narration, ["approval_pause", "scene", END])
-    for source, target in pairwise(PRODUCTION):
-        graph.add_edge(source, target)
-    graph.add_edge(PRODUCTION[-1], END)
+    for source, target, conditional in EDGES:
+        if not conditional:
+            graph.add_edge(source, target)
     return graph.compile(checkpointer=saver)

@@ -102,6 +102,7 @@ export type Branch = {
   totals: Metrics;
   gates: Gate[];
   findings: Finding[];
+  forked_from?: { branch_id: string; step: string } | null;
 };
 export type Run = { id: string; title: string; status: string; mode: string; branches: Branch[] };
 export type RunRow = { id: string; title: string; status: string; created_at: string };
@@ -187,6 +188,36 @@ export type Trace = {
   }[];
 };
 
+export type GraphNode = { id: string; kind: string; rerunnable: boolean };
+export type GraphEdge = { source: string; target: string; conditional: boolean };
+export type Graph = { nodes: GraphNode[]; edges: GraphEdge[] };
+
+type Happened = { id: string; node: string; at: string };
+export type StepItem = Happened & {
+  type: "step";
+  status: string;
+  ordinal: number;
+  error: string | null;
+  ended_at: string | null;
+};
+export type CallItem = Happened & {
+  type: "call";
+  call_id: string;
+  kind: string;
+  model: string;
+  status: string;
+  ended_at: string | null;
+  latency_ms: number | null;
+  cost_usd: Metric;
+  error: unknown;
+  output: unknown;
+  input?: unknown;
+  media: Media[];
+};
+export type GateItem = Happened & { type: "gate"; gate: string; passed: boolean; problems: string[] };
+export type DecisionItem = Happened & { type: "decision"; client: string; edits: unknown };
+export type LiveItem = StepItem | CallItem | GateItem | DecisionItem;
+
 export const artifactUrl = (hash: string) => `/api/artifacts/${hash}`;
 
 export const api = {
@@ -197,6 +228,12 @@ export const api = {
   runs: () => request<HistoryRow[]>("GET", "/api/runs"),
   trace: (id: string) => request<Trace>("GET", `/api/runs/${id}/trace`),
   inspect: (id: string) => request<Run>("GET", `/api/runs/${id}`),
+  graph: () => request<Graph>("GET", "/api/graph"),
+  call: (id: string) => request<{ input: unknown; output: unknown }>("GET", `/api/calls/${id}`),
+  rerun: (branchId: string, step: string) =>
+    request<{ run_id: string; branch_id: string }>("POST", `/api/branches/${branchId}/rerun`, {
+      from_step: step,
+    }),
   start: (article: string, config: Record<string, unknown>) =>
     request<{ id: string }>("POST", "/api/runs", { article, config }),
   decide: (pause: Pause, decision: string, edits: Record<string, unknown>) =>

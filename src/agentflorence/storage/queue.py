@@ -157,6 +157,15 @@ class Queue:
             row.ended_at = ended
             row.status = "failed"
             row.error = {"type": "LeaseLostError", "message": "the worker lease expired"}
+        # A node records its end before its checkpoint, so one still running did not finish.
+        for node in session.scalars(
+            select(models.NodeRun).where(
+                models.NodeRun.branch_id == branch.id, models.NodeRun.status == "running"
+            )
+        ):
+            node.ended_at = max(node.started_at, job.heartbeat_at or node.started_at)
+            node.status = "cancelled" if branch.status == "cancelled" else "failed"
+            node.error = {"message": "the worker lease expired"}
 
     def heartbeat(self, claim: Claim) -> bool:
         with self._sessions.begin() as session:

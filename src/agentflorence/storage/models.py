@@ -100,6 +100,23 @@ class Branch(Base):
     rating: Mapped[int | None]
     rating_note: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(default=now)
+    # Set on a re-run: {"branch_id", "step"} of where it was taken from, and the copied row ids.
+    fork: Mapped[dict[str, Any] | None]
+
+
+class NodeRun(Base):
+    """One entry into a graph node. Attempts cover only nodes that do work, so not pauses."""
+
+    __tablename__ = "node_run"
+    __table_args__ = (UniqueConstraint("branch_id", "node", "ordinal"),)
+    id: Mapped[str] = pk()
+    branch_id: Mapped[str] = fk("branch.id")
+    node: Mapped[str]
+    ordinal: Mapped[int]
+    status: Mapped[str]
+    error: Mapped[dict[str, Any] | None]
+    started_at: Mapped[datetime] = mapped_column(default=now)
+    ended_at: Mapped[datetime | None]
 
 
 class Attempt(Base):

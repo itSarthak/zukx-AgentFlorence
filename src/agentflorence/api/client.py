@@ -136,6 +136,27 @@ class ApiClient(BaseClient):
         result: dict[str, str] = self._json("POST", f"/api/calls/{call_id}/retry", json={})
         return result
 
+    def graph(self) -> dict[str, Any]:
+        result: dict[str, Any] = self._json("GET", "/api/graph")
+        return result
+
+    def live(self, branch_id: str) -> list[dict[str, Any]]:
+        """Everything that has happened on one branch so far, oldest first."""
+        path = f"/api/branches/{branch_id}/live"
+        text = self._request("GET", path, params={"follow": "false"}).text
+        return [item for item in self._parse_events(text) if item]
+
+    def call(self, call_id: str) -> dict[str, Any]:
+        """One call with its full input and output."""
+        result: dict[str, Any] = self._json("GET", f"/api/calls/{call_id}")
+        return result
+
+    def rerun(self, branch_id: str, from_step: str) -> dict[str, str]:
+        """A new branch from that step's checkpoint. It may make paid calls."""
+        path = f"/api/branches/{branch_id}/rerun"
+        result: dict[str, str] = self._json("POST", path, json={"from_step": from_step})
+        return result
+
     def rate(self, branch_id: str, rating: int, note: str = "") -> dict[str, Any]:
         body = {"rating": rating, "note": note}
         result: dict[str, Any] = self._json("PUT", f"/api/branches/{branch_id}/rating", json=body)

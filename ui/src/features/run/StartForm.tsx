@@ -1,17 +1,24 @@
-import { Alert, Button, Stack, Textarea, TextInput } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Group, Textarea, TextInput } from "@mantine/core";
 import { useEffect, useState } from "react";
 
-import { api, type ConfigSchema, type Model, type Theme } from "../../api/client";
+import { api, type ConfigSchema, type Graph, type Model, type RunRow, type Theme } from "../../api/client";
 import { ConfigPanel, initialDraft, runConfig } from "../config/ConfigPanel";
+import { Tile } from "../config/Tile";
+import { statusColour } from "../live/Feed";
+import { label } from "../live/StateGraph";
 import { useAction } from "./useAction";
 
-export function StartForm({ onStarted }: { onStarted: (id: string) => void }) {
+export function StartForm({ onStarted, recent = [] }: {
+  onStarted: (id: string) => void;
+  recent?: RunRow[];
+}) {
   const [article, setArticle] = useState("");
   const [title, setTitle] = useState("");
   const [models, setModels] = useState<Model[]>([]);
   const [themes, setThemes] = useState<Theme[]>([]);
   const [draft, setDraft] = useState(initialDraft);
   const [schema, setSchema] = useState<ConfigSchema>();
+  const [graph, setGraph] = useState<Graph>();
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState<{ config: string; messages: string[] }>();
   const { act, busy, error } = useAction(() => {});
@@ -25,6 +32,8 @@ export function StartForm({ onStarted }: { onStarted: (id: string) => void }) {
       const first = preferred ?? found.find((model) => model.ready);
       if (first) setDraft((current) => ({ ...current, models: [first.id] }));
     }).catch((problem: Error) => setLoadError(problem.message));
+    // The preview is an extra: the form works without it.
+    api.graph().then((found) => Array.isArray(found.nodes) && setGraph(found)).catch(() => {});
   }, []);
 
   const config = runConfig(title, draft, schema);
@@ -42,20 +51,44 @@ export function StartForm({ onStarted }: { onStarted: (id: string) => void }) {
     });
 
   return (
-    <Stack>
-      <Textarea label="Article" description="Markdown or plain text, up to 50,000 characters"
-        autosize minRows={8} maxRows={20} value={article}
-        onChange={(event) => setArticle(event.currentTarget.value)}
-      />
-      <TextInput label="Title (optional)" value={title} onChange={(event) => setTitle(event.currentTarget.value)} />
+    <div className="bento">
+      <Tile title="Article" span={8}>
+        <Textarea label="Article" description="Markdown or plain text, up to 50,000 characters"
+          autosize minRows={11} maxRows={18} value={article}
+          onChange={(event) => setArticle(event.currentTarget.value)}
+        />
+        <TextInput label="Title (optional)" value={title} onChange={(event) => setTitle(event.currentTarget.value)} />
+      </Tile>
+      <Tile title="What will run">
+        {graph && (
+          <Group gap={6} aria-label="Workflow steps">
+            {graph.nodes.filter((node) => node.kind !== "placeholder").map((node, i) => (
+              <Badge key={node.id} variant={node.kind === "pause" ? "outline" : "light"}
+                color={node.kind === "pause" ? "yellow" : "green"}>
+                {`${i + 1}. ${label(node.id)}`}
+              </Badge>
+            ))}
+          </Group>
+        )}
+        {(loadError || error) && <Alert color="red" style={{ whiteSpace: "pre-line" }}>{loadError || error}</Alert>}
+        {hasNotice && <Alert color="yellow" style={{ whiteSpace: "pre-line" }}>{notice.messages.join("\n")}</Alert>}
+        <Button size="md" onClick={() => void start()} loading={busy} disabled={!article.trim() || !draft.models.length}>
+          {hasNotice ? "Start with these settings" : "Start from the first step"}
+        </Button>
+      </Tile>
       <ConfigPanel draft={draft} update={(changes) => setDraft((current) => ({ ...current, ...changes }))}
         schema={schema} models={models} themes={themes}
       />
-      {(loadError || error) && <Alert color="red" style={{ whiteSpace: "pre-line" }}>{loadError || error}</Alert>}
-      {hasNotice && <Alert color="yellow" style={{ whiteSpace: "pre-line" }}>{notice.messages.join("\n")}</Alert>}
-      <Button onClick={() => void start()} loading={busy} disabled={!article.trim() || !draft.models.length}>
-        {hasNotice ? "Start with these settings" : "Start"}
-      </Button>
-    </Stack>
+      {recent.length > 0 && (
+        <Tile title="Recent runs">
+          {recent.slice(0, 8).map((row) => (
+            <Group key={row.id} justify="space-between" wrap="nowrap" gap="xs">
+              <Anchor href={`#run=${row.id}`} size="sm" truncate>{row.title}</Anchor>
+              <Badge variant="light" color={statusColour(row.status)}>{row.status}</Badge>
+            </Group>
+          ))}
+        </Tile>
+      )}
+    </div>
   );
 }

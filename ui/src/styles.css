@@ -1,0 +1,59 @@
+/* The bento start screen: twelve columns that fold to one on a narrow screen. */
+.bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--mantine-spacing-md); grid-auto-flow: dense; }
+.bento > .span-4 { grid-column: span 4; }
+.bento > .span-8 { grid-column: span 8; }
+.bento > .span-12 { grid-column: span 12; }
+.tile { height: 100%; }
+@media (max-width: 62em) {
+  .bento > .span-4, .bento > .span-8, .bento > .span-12 { grid-column: span 12; }
+}
+
+/* Graph, activity and the branch's own panel side by side where there is room for all three. */
+.run-grid {
+  display: grid; gap: var(--mantine-spacing-md); align-items: start;
+  grid-template-columns: 354px minmax(0, 1fr) minmax(0, 440px);
+  grid-template-areas: "graph activity panel";
+}
+.graph-card { grid-area: graph; position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow: auto !important; }
+.activity { grid-area: activity; position: sticky; top: 72px; min-width: 0; }
+.panel { grid-area: panel; min-width: 0; }
+@media (max-width: 80em) {
+  .run-grid { grid-template-columns: 354px minmax(0, 1fr); grid-template-areas: "graph activity" "graph panel"; grid-template-rows: auto 1fr; }
+  .run-grid.needs-you { grid-template-areas: "graph panel" "graph activity"; }
+  .activity { position: static; }
+}
+@media (max-width: 62em) {
+  .run-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "graph" "activity" "panel"; grid-template-rows: none; }
+  .run-grid.needs-you { grid-template-areas: "graph" "panel" "activity"; }
+  .graph-card { position: static; max-height: none; }
+}
+
+.graph { position: relative; margin: 0 auto; flex-shrink: 0; }
+.graph > svg { position: absolute; inset: 0; }
+.edge { fill: none; stroke: var(--mantine-color-dark-3); stroke-width: 1.5; }
+.edge.conditional { stroke-dasharray: 4 4; }
+.edge.taken { stroke: var(--mantine-color-green-6); }
+
+.node {
+  position: absolute; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px;
+  border-radius: 10px; border: 1.5px solid var(--mantine-color-dark-4); background: var(--mantine-color-dark-6);
+  color: var(--mantine-color-text); font: inherit; font-size: 13px; text-transform: capitalize; cursor: pointer;
+}
+.node span { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.node small { font-size: 10px; text-transform: none; opacity: 0.8; white-space: nowrap; }
+.node.terminal { justify-content: center; cursor: default; font-size: 11px; font-weight: 700; border-radius: 18px; }
+.node.placeholder { border-style: dashed; opacity: 0.6; }
+.node.succeeded { background: var(--mantine-color-green-9); border-color: var(--mantine-color-green-5); color: #fff; }
+.node.reused { border-color: var(--mantine-color-teal-5); background: color-mix(in srgb, var(--mantine-color-teal-9) 35%, transparent); }
+.node.running { border-color: var(--mantine-color-blue-4); background: var(--mantine-color-blue-9); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+.node.waiting { border-color: var(--mantine-color-yellow-5); background: color-mix(in srgb, var(--mantine-color-yellow-9) 45%, transparent); }
+.node.failed { border-color: var(--mantine-color-red-5); background: var(--mantine-color-red-9); color: #fff; }
+.node.cancelled { border-color: var(--mantine-color-red-7); }
+.node.selected { outline: 2px solid var(--mantine-color-text); outline-offset: 2px; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--mantine-color-blue-5) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .node.running { animation: none; } }
+
+.feed { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; padding-right: 4px; }
+.item { flex-shrink: 0; }
+.scroll { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.wrap { white-space: pre-wrap; word-break: break-word; }

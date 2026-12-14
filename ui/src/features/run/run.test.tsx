@@ -61,7 +61,7 @@ describe("run screens", () => {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Article"), "One idea.");
     await user.type(screen.getByLabelText("Maximum model turns"), "12");
-    await user.click(screen.getByRole("button", { name: "Start" }));
+    await user.click(screen.getByRole("button", { name: "Start from the first step" }));
     await waitFor(() => expect(changes()).toHaveLength(2));
     expect(changes()[0]?.path).toBe("/api/preflight");
     expect(changes()[1]).toMatchObject({

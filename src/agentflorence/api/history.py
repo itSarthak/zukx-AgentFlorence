@@ -21,7 +21,7 @@ from agentflorence.observability.aggregate import (
     summarise,
     usage_by_call,
 )
-from agentflorence.observability.logging import redact
+from agentflorence.observability.logging import REDACTED, redact, secret_name
 from agentflorence.storage import models
 
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
@@ -126,7 +126,9 @@ class _Reader:
                 return {"type": "image", **self.linked(value["data"], "still")}
             return {
                 # An export cleans a trace again, where the audio is already a link.
-                key: self.linked(item, "audio")
+                key: REDACTED
+                if item and secret_name(key)
+                else self.linked(item, "audio")
                 if key == "wav" and isinstance(item, str)
                 else self.clean(item)
                 for key, item in value.items()
@@ -171,11 +173,15 @@ def _usage_view(row: models.CallUsage) -> dict[str, Any]:
     return {**{n: getattr(row, n) for n in names}, **amounts}
 
 
-def _call_view(deps: ApiDeps, call: models.Call, usage: list[models.CallUsage]) -> dict[str, Any]:
+def call_view(
+    deps: ApiDeps, call: models.Call, usage: list[models.CallUsage], *, with_input: bool = True
+) -> dict[str, Any]:
     reader = _Reader(deps)
-    if call.kind == "stt":
+    if not with_input:
+        given: Any = None
+    elif call.kind == "stt":
         digest = deps.artifacts.get(call.request_hash).decode()
-        given: Any = {"audio": reader.link(digest, "audio")}
+        given = {"audio": reader.link(digest, "audio")}
     else:
         given = reader.content(call.request_hash)
     output = reader.content(call.response_hash)
@@ -212,7 +218,7 @@ def _branch_trace(
 ) -> dict[str, Any]:
     calls = _calls(session, [branch.id])
     usage = usage_by_call(session, [c.id for c in calls])
-    views = {c.id: _call_view(deps, c, usage.get(c.id, [])) for c in calls}
+    views = {c.id: call_view(deps, c, usage.get(c.id, [])) for c in calls}
     attempts = session.scalars(
         select(models.Attempt)
         .where(models.Attempt.branch_id == branch.id)
@@ -316,6 +322,14 @@ def _branch_trace(
             for a in attempts
         ],
     }
+
+
+def call(deps: ApiDeps, call_id: str) -> dict[str, Any]:
+    with deps.sessions() as session:
+        row = session.get(models.Call, call_id)
+        if row is None:
+            raise NotFoundError("no such call")
+        return call_view(deps, row, usage_by_call(session, [row.id]).get(row.id, []))
 
 
 def trace(deps: ApiDeps, run_id: str) -> dict[str, Any]:

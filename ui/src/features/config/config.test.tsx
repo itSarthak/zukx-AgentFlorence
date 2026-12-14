@@ -46,7 +46,7 @@ test("shows server preflight rejections and never queues the run", async () => {
   render(<MantineProvider><StartForm onStarted={() => {}} /></MantineProvider>);
   await screen.findAllByRole("option", { name: "fake-writer-good" });
   await user.type(screen.getByLabelText("Article"), "One idea.");
-  await user.click(screen.getByRole("button", { name: "Start" }));
+  await user.click(screen.getByRole("button", { name: "Start from the first step" }));
   expect(await screen.findByText("Worker is missing ANTHROPIC_API_KEY")).toBeTruthy();
   expect(fetch.mock.calls.some(([path]) => path === "/api/runs")).toBe(false);
 });

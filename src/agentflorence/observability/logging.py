@@ -27,12 +27,14 @@ def register_secrets(values: Iterable[str]) -> None:
     _known_secrets.update(v for v in values if len(v) >= 6)
 
 
+def secret_name(name: str) -> bool:
+    """Whether a field is named like one that holds a credential."""
+    return _SECRET_NAMES.search(name) is not None
+
+
 def redact(value: Any) -> Any:
     if isinstance(value, dict):
-        return {
-            k: REDACTED if _SECRET_NAMES.search(str(k)) and v else redact(v)
-            for k, v in value.items()
-        }
+        return {k: REDACTED if secret_name(str(k)) and v else redact(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [redact(v) for v in value]
     if isinstance(value, str):

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 
 from agentflorence.agents import reviewer
 from agentflorence.agents.prompts import data_block
@@ -26,6 +27,7 @@ from agentflorence.core.money import Money
 from agentflorence.core.numbers import numbers_in
 from agentflorence.core.plan import Plan, canonical_json
 from agentflorence.core.run_config import StepName
+from agentflorence.core.themes import list_themes
 from agentflorence.core.usage import UsageLine
 from agentflorence.observability.paid_call import CallContext, Outcome, PaidCall, bound_timeout
 from agentflorence.observability.spans import Span
@@ -546,6 +548,14 @@ def render(services: Services, state: RunState) -> dict[str, Any]:
     }
 
 
+def _forked_from(session: Session, branch_id: str) -> dict[str, Any]:
+    """A video made by a re-run says where its earlier work came from."""
+    origin = session.get_one(models.Branch, branch_id).fork
+    if not origin:
+        return {}
+    return {"forked_from": {"branch_id": origin["branch_id"], "step": origin["step"]}}
+
+
 def deliver(services: Services, state: RunState) -> dict[str, Any]:
     branch = load_branch(services, state["branch_id"])
     narration = narration_of(services, branch)
@@ -565,6 +575,12 @@ def deliver(services: Services, state: RunState) -> dict[str, Any]:
                         **experiment.provenance,
                         "model": branch.model,
                         "engine_digest": state.get("engine_digest", ""),
+                        # Another branch of this run may have chosen a different theme since.
+                        "theme": branch.config.theme,
+                        "theme_version": list_themes(Path(services.settings.themes_dir))[
+                            branch.config.theme
+                        ],
+                        **_forked_from(session, branch.branch_id),
                     },
                 )
             )

@@ -14,7 +14,7 @@ export function App({ children }: { children?: ReactNode }) {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size="lg">{children}</Container>
+        <Container size={1400}>{children}</Container>
       </AppShell.Main>
     </AppShell>
   );

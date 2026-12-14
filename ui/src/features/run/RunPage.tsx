@@ -1,46 +1,38 @@
-import { Alert, Anchor, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Alert, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 
 import { api, type RunRow } from "../../api/client";
-import { BranchView } from "./BranchView";
+import { RunScreen } from "../live/RunScreen";
 import { StartForm } from "./StartForm";
 import { useRun } from "./useRun";
 
-const fromHash = () => new URLSearchParams(window.location.hash.slice(1)).get("run");
+const fromHash = () => {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  return { run: params.get("run"), branch: params.get("branch") };
+};
 
 export function RunPage() {
-  const [runId, setRunId] = useState(fromHash);
+  const [address, setAddress] = useState(fromHash);
+  const { run, error, reload, changes } = useRun(address.run);
   const [recent, setRecent] = useState<RunRow[]>([]);
-  const { run, error, reload } = useRun(runId);
 
   useEffect(() => {
-    const follow = () => setRunId(fromHash());
+    if (address.run) return;
+    api.runs().then((rows) => setRecent(Array.isArray(rows) ? rows : [])).catch(() => setRecent([]));
+  }, [address.run]);
+
+  useEffect(() => {
+    const follow = () => setAddress(fromHash());
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
 
-  useEffect(() => {
-    if (!runId) api.runs().then(setRecent).catch(() => setRecent([]));
-  }, [runId]);
-
-  const open = (id: string | null) => {
-    window.location.hash = id ? `run=${id}` : "";
-    setRunId(id);
+  const open = (runId: string | null, branch: string | null = null) => {
+    window.location.hash = runId ? `run=${runId}${branch ? `&branch=${branch}` : ""}` : "";
+    setAddress({ run: runId, branch });
   };
 
-  if (!runId) {
-    return (
-      <Stack>
-        <StartForm onStarted={open} />
-        {recent.length > 0 && <Title order={4}>Recent runs</Title>}
-        {recent.slice(0, 10).map((row) => (
-          <Anchor key={row.id} href={`#run=${row.id}`}>
-            {row.title} ({row.status})
-          </Anchor>
-        ))}
-      </Stack>
-    );
-  }
+  if (!address.run) return <StartForm recent={recent} onStarted={(id) => open(id)} />;
   return (
     <Stack>
       <Group justify="space-between">
@@ -52,7 +44,16 @@ export function RunPage() {
       {error && <Alert color="red">{error}</Alert>}
       {!run && !error && <Loader />}
       {run && <Text c="dimmed">Status: {run.status}</Text>}
-      {run?.branches.map((branch) => <BranchView key={branch.id} branch={branch} onDone={reload} />)}
+      {run && (
+        <RunScreen
+          key={run.id}
+          run={run}
+          changes={changes}
+          branchId={address.branch}
+          onBranch={(branch) => open(run.id, branch)}
+          reload={reload}
+        />
+      )}
     </Stack>
   );
 }

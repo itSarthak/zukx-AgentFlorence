@@ -19,6 +19,7 @@ from agentflorence.core.errors import (
     NotFoundError,
     PriceMissingError,
 )
+from agentflorence.core.graph import RERUNNABLE, STEPS
 from agentflorence.core.plan import Angles, Plan, canonical_json
 from agentflorence.core.run_config import (
     ComparisonMode,
@@ -34,7 +35,7 @@ from agentflorence.core.themes import list_themes
 from agentflorence.core.voice import VOICE_RANGES, VOICES, voice_model, voice_problems
 from agentflorence.observability.aggregate import branch_metrics
 from agentflorence.providers.registry import PROVIDER_KEYS, ModelEntry
-from agentflorence.storage import models, versions
+from agentflorence.storage import models, progress, versions
 from agentflorence.storage.ledger import authorize_failed, authorize_unknown, blocked_call
 from agentflorence.storage.queue import enqueue
 from agentflorence.storage.status import set_status
@@ -235,7 +236,7 @@ def _voice_issues(
     return problems
 
 
-def _preflight(deps: ApiDeps, config: RunConfig) -> dict[str, Any]:
+def _preflight(deps: ApiDeps, config: RunConfig, *, voice: bool = True) -> dict[str, Any]:
     errors: list[str] = []
     degradations: list[str] = []
     present = _presence(deps)
@@ -291,7 +292,8 @@ def _preflight(deps: ApiDeps, config: RunConfig) -> dict[str, Any]:
                     errors.append(
                         f"{step}/{model}: max_output_tokens is at most {entry.max_output_tokens}"
                     )
-    errors.extend(_voice_issues(deps, config.voice, present))
+    if voice:
+        errors.extend(_voice_issues(deps, config.voice, present))
     return {"ready": not errors, "errors": errors, "degradations": degradations}
 
 
@@ -370,6 +372,22 @@ def _json_artifact(deps: ApiDeps, digest: str) -> Any:
     return json.loads(deps.artifacts.get(digest))
 
 
+def _approved_voice(session: Session, branch_id: str) -> dict[str, Any] | None:
+    """The voice chosen at the latest approval that chose one."""
+    previous = session.scalar(
+        select(models.Approval)
+        .join(models.Pause, models.Pause.id == models.Approval.pause_id)
+        .where(
+            models.Approval.branch_id == branch_id,
+            models.Pause.kind == "approval",
+            models.Approval.decision["voice"].is_not(None),
+        )
+        .order_by(models.Approval.decided_at.desc())
+        .limit(1)
+    )
+    return previous.decision.get("voice") if previous else None
+
+
 def _pause_view(
     deps: ApiDeps, session: Session, pause: models.Pause, config: dict[str, Any]
 ) -> dict[str, Any]:
@@ -381,26 +399,14 @@ def _pause_view(
         assert version is not None
         plan = Plan.model_validate(_json_artifact(deps, version.artifact_hash))
         branch = session.get_one(models.Branch, pause.branch_id)
-        previous = session.scalar(
-            select(models.Approval)
-            .join(models.Pause, models.Pause.id == models.Approval.pause_id)
-            .where(
-                models.Approval.branch_id == branch.id,
-                models.Pause.kind == "approval",
-                models.Approval.decision["voice"].is_not(None),
-            )
-            .order_by(models.Approval.decided_at.desc())
-            .limit(1)
-        )
+        approved = _approved_voice(session, branch.id)
         payload = {
             "plan": plan.model_dump(mode="json"),
             "plan_version": version.version,
             "word_count": plan.word_count,
             "warnings": plan.warnings(),
             "theme": branch.model_config.get("theme", config["theme"]),
-            "voice": previous.decision.get("voice", config["voice"])
-            if previous
-            else config["voice"],
+            "voice": approved or config["voice"],
         }
     return {
         "id": pause.id,
@@ -437,6 +443,7 @@ def _branch_view(
         else None,
         "rating": branch.rating,
         "rating_note": branch.rating_note,
+        "forked_from": {k: branch.fork[k] for k in ("branch_id", "step")} if branch.fork else None,
         "assistance": branch.assistance,
         "limits": branch.limits,
         "turns_used": branch.turns_used,
@@ -675,6 +682,71 @@ def authorize_retry(deps: ApiDeps, call_id: str) -> dict[str, str]:
             raise ConflictError("the call is not awaiting retry authorization")
         authorize_unknown(branch, call)
         return _requeue(session, branch)
+
+
+def rerun(deps: ApiDeps, branch_id: str, step: str) -> dict[str, str]:
+    """Queue a new branch that starts at `step` from the source branch's checkpoint. The source
+    is left as it was, and the worker does the copying, since only it may read the graph."""
+    if step not in RERUNNABLE:
+        raise InvalidInputError(f"a branch cannot be re-run from {step!r}")
+    with deps.sessions() as session:
+        source = session.get(models.Branch, branch_id)
+        if source is None:
+            raise NotFoundError("no such branch")
+        experiment = session.get_one(models.Experiment, source.experiment_id)
+        approved = _approved_voice(session, branch_id)
+    # Checked as the new branch will run: with its theme, and the voice if one is still to be used.
+    order = STEPS.index(step)
+    settings = dict(experiment.run_config)
+    if theme := source.model_config.get("theme"):
+        settings["theme"] = theme
+    if approved and order > STEPS.index("approval_pause"):
+        settings["voice"] = approved
+    # Rendering and delivery call no model or voice, so there is nothing to be ready for.
+    if step != "render":
+        flight = _preflight(
+            deps, RunConfig.model_validate(settings), voice=order <= STEPS.index("narration")
+        )
+        if not flight["ready"]:
+            raise InvalidInputError("; ".join(flight["errors"]))
+
+    with deps.sessions.begin() as session:
+        # Branch, then run: the order a decision takes them in. Holding the run keeps two
+        # re-runs from taking the same repetition number.
+        source = _locked_branch(session, branch_id)
+        session.get_one(models.Experiment, experiment.id, with_for_update={"key_share": True})
+        busy = session.scalar(
+            select(models.Job.id).where(
+                models.Job.branch_id == branch_id, models.Job.status.in_(("queued", "running"))
+            )
+        )
+        if source.status in {"queued", "running"} or busy is not None:
+            raise ConflictError("wait for the branch to stop, or cancel it, before re-running")
+        reached = {STEPS.index(r["node"]) for r in progress.records(session, source)}
+        if step != "ingest" and STEPS.index(step) > max(reached, default=-1):
+            raise ConflictError(f"the branch has not reached {step!r}")
+        repetition = max(
+            b.repetition for b in branches_of(session, experiment.id) if b.kind == source.kind
+        )
+        carried = STEPS.index(step) > STEPS.index("scene")
+        branch = models.Branch(
+            experiment_id=experiment.id,
+            kind=source.kind,
+            model_config=dict(source.model_config),
+            repetition=repetition + 1,
+            run_order=source.run_order,
+            thread_id=uuid.uuid4().hex,
+            status="queued",
+            limits=dict(source.limits),
+            # Help the reused scene had stays on record beside the new branch's figures.
+            assistance=dict(source.assistance) if carried else {},
+            fork={"branch_id": source.id, "step": step},
+        )
+        session.add(branch)
+        session.flush()
+        set_status(session, branch, "queued")
+        enqueue(session, experiment.id, branch.id)
+        return {"run_id": experiment.id, "branch_id": branch.id}
 
 
 def rate(deps: ApiDeps, branch_id: str, rating: int, note: str) -> dict[str, Any]:
