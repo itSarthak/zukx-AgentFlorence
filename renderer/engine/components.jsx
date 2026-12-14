@@ -1,7 +1,8 @@
 // The theme's components. Every one is a pure function of `time`, a motion value in seconds, so any
 // frame can be produced by seeking. Nothing here may use wall-clock animation.
-import { motion, useTransform } from "framer-motion";
+import { isMotionValue, motion, useTransform } from "framer-motion";
 
+import { time as clock } from "./clock.js";
 import { C } from "./theme.js";
 
 export { C };
@@ -9,14 +10,18 @@ export { C };
 const clamp = (v) => Math.min(1, Math.max(0, v));
 export const smooth = (t) => t * t * t * (10 + t * (-15 + 6 * t));
 
+// There is only one clock. A component handed anything else as `time`, such as a start time,
+// follows the clock anyway rather than taking the whole scene down.
+const running = (time) => (isMotionValue(time) ? time : clock);
+
 /** 0 to 1 progress starting at `start` seconds, lasting `dur`. */
 export function useP(time, start, dur = 0.7, ease = smooth) {
-  return useTransform(time, (t) => ease(clamp((t - start) / dur)));
+  return useTransform(running(time), (t) => ease(clamp((t - start) / dur)));
 }
 
 /** Interpolate through keyframes [[time, value], ...]. */
 export function useKeys(time, keys) {
-  return useTransform(time, (t) => {
+  return useTransform(running(time), (t) => {
     if (t <= keys[0][0]) return keys[0][1];
     for (let i = 1; i < keys.length; i++) {
       const [t1, v1] = keys[i];
@@ -30,10 +35,10 @@ export function useKeys(time, keys) {
 /** Fades and rises its children in at `from`, out at `to`. */
 export function Show({ time, from = 0, to = 999, rise = 24, fade = 0.35, children }) {
   const opacity = useTransform(
-    time,
+    running(time),
     (t) => smooth(clamp((t - from) / fade)) * (1 - smooth(clamp((t - to) / 0.25))),
   );
-  const y = useTransform(time, (t) => (1 - smooth(clamp((t - from) / fade))) * rise);
+  const y = useTransform(running(time), (t) => (1 - smooth(clamp((t - from) / fade))) * rise);
   return <motion.g style={{ opacity, y }}>{children}</motion.g>;
 }
 
@@ -50,7 +55,7 @@ function Glyph({ time, at, char, color }) {
 
 /** Each glyph is outlined, then filled, left to right. */
 export function Write({ time, at, dur = 0.7, text, x = 540, y, size = 80, color = C.white, italic = false, to = 999 }) {
-  const opacity = useTransform(time, (t) => 1 - smooth(clamp((t - to) / 0.2)));
+  const opacity = useTransform(running(time), (t) => 1 - smooth(clamp((t - to) / 0.2)));
   const chars = [...String(text)];
   return (
     <motion.text
@@ -80,14 +85,14 @@ export function T({ x = 540, y, size = 44, color = C.white, anchor = "middle", i
 /** A path that draws itself on. */
 export function Draw({ time, at = 0, dur = 0.7, d, color = C.white, width = 5, fill = "none" }) {
   const pathLength = useP(time, at, dur);
-  const opacity = useTransform(time, (t) => (t > at ? 1 : 0));
+  const opacity = useTransform(running(time), (t) => (t > at ? 1 : 0));
   return <motion.path d={d} stroke={color} strokeWidth={width} fill={fill} strokeLinecap="round" style={{ pathLength, opacity }} />;
 }
 
 /** A whole beat: quick fade in at `from`, quick fade out at `to`. */
 export function Scene({ time, from = 0, to = 999, children }) {
   const opacity = useTransform(
-    time,
+    running(time),
     (t) => smooth(clamp((t - from) / 0.18)) * (1 - smooth(clamp((t - to + 0.12) / 0.18))),
   );
   const display = useTransform(opacity, (o) => (o < 0.001 ? "none" : "inline"));

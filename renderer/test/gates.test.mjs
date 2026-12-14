@@ -7,7 +7,7 @@ import { Blobs } from "../blobs.mjs";
 import { networkGate } from "../gates/network.mjs";
 import { videoGate } from "../gates/video.mjs";
 import { runJob } from "../jobs.mjs";
-import { buildScene, exportVideo, openStage } from "../render.mjs";
+import { buildScene, exportVideo, openStage, stills } from "../render.mjs";
 import { timing, tmp, tone } from "./helpers.mjs";
 
 const DURATION = 1;
@@ -128,4 +128,52 @@ test("video passes a correct render and blocks wrong loudness and length", async
   } finally {
     await stage.close();
   }
+});
+
+// Scene writers mistake a component's `time` for a start time. There is only one clock, so the
+// component can follow it instead of taking the whole scene down.
+const components = (clock) =>
+  `import { C, Draw, Pop, Show, T, Title, Write, useKeys, useP } from "@engine/components";
+import { motion } from "framer-motion";
+export default function Scene({ time }) {
+  const p = useP(${clock}, 0.1, 0.5);
+  const k = useKeys(${clock}, [[0, 0], [0.6, 1]]);
+  return (<g>
+    <Title time={${clock}} at={0.1} name="One core" tag="and users" />
+    <Write time={${clock}} at={0.2} text="Words" y={620} />
+    <Draw time={${clock}} at={0.2} d="M 300 700 h 300" color={C.blue} />
+    <Show time={${clock}} from={0.3}><T y={900}>Shown</T></Show>
+    <Pop time={${clock}} at={0.4}><T y={1100}>Popped</T></Pop>
+    <motion.rect x={300} y={1200} width={90} height={90} fill={C.blue} style={{ opacity: p }} />
+    <motion.rect x={500} y={1200} width={90} height={90} fill={C.teal} style={{ opacity: k }} />
+  </g>);
+}
+`;
+
+test("a component given a number as time follows the clock", async () => {
+  const frames = {};
+  for (const clock of ["time", "0.1"]) {
+    const stage = await openStage(
+      await buildScene({ files: { "Scene.jsx": components(clock) }, timing: timing(DURATION) }),
+    );
+    try {
+      frames[clock] = await stills(stage, [0.15, 0.5, 0.9]);
+    } finally {
+      await stage.close();
+    }
+  }
+  assert.deepEqual(frames["0.1"], frames.time);
+});
+
+test("a scene that transforms a plain number is told what to pass", async () => {
+  const source = `import { useTransform } from "framer-motion";
+export default function Scene() {
+  useTransform(0.5, (t) => t);
+  return <g />;
+}
+`;
+  await assert.rejects(async () => {
+    const stage = await openStage(await buildScene({ files: { "Scene.jsx": source }, timing: timing(DURATION) }));
+    await stage.close();
+  }, /useTransform needs a motion value such as `time`/);
 });

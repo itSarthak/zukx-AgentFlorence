@@ -48,7 +48,12 @@ export async function openStage({ js, css }, { args = [], timeoutMs = 30000 } = 
     });
     await page.goto(`${ORIGIN}/`, { waitUntil: "load", timeout: timeoutMs });
     await page.waitForFunction("window.__ready === true", { timeout: timeoutMs }).catch(() => {
-      throw new Error(`the scene did not start: ${errors.join("; ") || "no error reported"}`);
+      const said = errors.join("; ") || "no error reported";
+      // The library's own message does not say what is wrong, so a writer cannot correct it.
+      const hint = said.includes(".get is not a function")
+        ? ". useTransform needs a motion value such as `time`, not a number"
+        : "";
+      throw new Error(`the scene did not start: ${said}${hint}`);
     });
     return {
       page,
